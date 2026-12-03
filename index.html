@@ -1,0 +1,2453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0c0f14">
+<link rel="manifest" href="manifest.json">
+<title>Screwboard Studio 3D</title>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --panel: rgba(20, 25, 34, 0.96);
+    --card: rgba(30, 37, 50, 0.78);
+    --border: #2e394d;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --text: #f8fafc;
+    --text-dim: #94a3b8;
+    --danger: #ef4444;
+    --success: #10b981;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body, html {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #canvas-container {
+    position: absolute; inset: 0; z-index: 1;
+    touch-action: none;
+  }
+  #fallback-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    z-index: 2; pointer-events: none; display: none;
+  }
+
+  #topbar {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 20;
+    display: flex; flex-direction: column; gap: 6px;
+    background: var(--panel); backdrop-filter: blur(12px);
+    padding: 8px 10px; border-radius: 12px; border: 1px solid var(--border);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  .topbar-row {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%;
+  }
+  .brand {
+    font-weight: 800; font-size: 13px; letter-spacing: 0.3px;
+    color: #60a5fa; padding-right: 4px; white-space: nowrap;
+  }
+  select, button, input {
+    background: #232b3a; color: var(--text); border: 1px solid #374359;
+    border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none;
+    white-space: nowrap;
+  }
+  input[type="text"], input[type="number"] {
+    user-select: text; -webkit-user-select: text;
+  }
+  button {
+    cursor: pointer; font-weight: 600;
+    transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+    position: relative; z-index: 2;
+  }
+  button:hover:not(:disabled) { background: #2e394d; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.success { background: var(--success); border-color: var(--success); color: #fff; }
+  button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .spacer { flex: 1; min-width: 8px; }
+
+  #sidebar {
+    position: absolute; top: 94px; left: 8px; bottom: 54px; width: 284px; z-index: 15;
+    background: var(--panel); backdrop-filter: blur(12px);
+    border-radius: 12px; border: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+    transition: transform 0.2s ease;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  #sidebar.collapsed { transform: translateX(-304px); }
+  .panel-header {
+    padding: 10px 12px; font-weight: 700; font-size: 13px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .panel-body {
+    padding: 10px; overflow-y: auto; flex: 1;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .section-title {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.7px;
+    color: var(--text-dim); font-weight: 700;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .preset-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .preset-btn { font-size: 11px; padding: 6px; background: #1c222e; border-color: #323e54; font-weight: 500; }
+  .preset-btn.active-preset { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field label { font-size: 11px; color: var(--text-dim); }
+  .field input[type="number"], .field input[type="text"] { width: 100%; padding: 6px 8px; font-size: 12px; }
+
+  .row-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    background: #1c222e; padding: 6px 8px; border-radius: 8px; border: 1px solid #323e54;
+  }
+  .row-count { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+
+  #toggle-sidebar {
+    position: absolute; bottom: 10px; left: 8px; z-index: 20;
+    padding: 8px 12px; border-radius: 9px; background: var(--panel); border: 1px solid var(--border);
+  }
+  #status-pill {
+    position: absolute; bottom: 10px; left: 122px; z-index: 15;
+    background: var(--panel); padding: 7px 12px; border-radius: 9px;
+    font-size: 11px; color: var(--text-dim); border: 1px solid var(--border);
+    pointer-events: none; max-width: calc(100% - 290px);
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  #view-controls {
+    position: absolute; bottom: 10px; right: 8px; z-index: 20;
+    display: flex; gap: 6px;
+  }
+
+  #dim-popover {
+    position: fixed; z-index: 40; display: none;
+    background: #171c26; border: 1px solid #38bdf8; border-radius: 10px;
+    padding: 8px 10px; box-shadow: 0 12px 30px rgba(0,0,0,0.65);
+    flex-direction: column; gap: 6px; min-width: 170px;
+  }
+  #dim-popover-title {
+    font-size: 11px; font-weight: 700; color: #38bdf8;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  #dim-popover-inputs {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  }
+  #dim-popover-inputs input {
+    width: 74px; padding: 5px 7px; font-size: 12px; background: #0f172a;
+    border-color: #475569; user-select: text; -webkit-user-select: text;
+  }
+
+  #export-modal {
+    position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.7);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  #export-card {
+    background: #171c26; border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 10px;
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="window.__threeFailed=true"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" onerror="window.__controlsFailed=true"></script>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<canvas id="fallback-canvas"></canvas>
+
+<div id="topbar">
+  <div class="topbar-row">
+    <span class="brand">Screwboard CAD</span>
+    <select id="template-select" title="Instrument Template">
+      <option id="opt-tpl-flute" value="flute">Flute</option>
+      <option id="opt-tpl-clarinet" value="clarinet">Clarinet</option>
+      <option id="opt-tpl-saxophone" value="saxophone">Saxophone</option>
+      <option id="opt-tpl-oboe" value="oboe">Oboe</option>
+      <option id="opt-tpl-bassoon" value="bassoon">Bassoon</option>
+    </select>
+    <button id="btn-reset-preset" onclick="resetToPreset()">Reset Preset</button>
+    <button id="btn-undo" onclick="undo()" disabled>Undo</button>
+    <button id="btn-redo" onclick="redo()" disabled>Redo</button>
+    <select id="lang-select" title="Language">
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="fr">Français</option>
+      <option value="de">Deutsch</option>
+      <option value="zh">中文 (Chinese)</option>
+      <option value="ja">日本語 (Japanese)</option>
+    </select>
+    <div class="spacer"></div>
+    <button id="btn-export-stl" class="primary" onclick="exportSTL()">Export STL</button>
+    <button id="btn-export-step" class="success" onclick="exportSTEP()">Export STEP</button>
+  </div>
+  <div class="topbar-row">
+    <button id="tool-select" class="active" onclick="setTool('select')">Select / Move</button>
+    <button id="tool-hole" onclick="setTool('hole')">+ Hole</button>
+    <button id="tool-row" onclick="setTool('row')">+ Hole Row</button>
+    <button id="tool-text" onclick="setTool('text')">+ Label</button>
+    <button id="tool-divider" onclick="setTool('divider')">+ Divider</button>
+    <button id="tool-keyicon" onclick="setTool('keyicon')">+ Key Icon</button>
+    <div class="spacer"></div>
+    <button id="btn-toggle-dims" class="active" onclick="toggleDimensions()">Dimensions: ON</button>
+    <button id="btn-auto-align" onclick="runManualAutoAlign()">Auto-Fit Layout</button>
+  </div>
+</div>
+
+<div id="sidebar">
+  <div class="panel-header">
+    <span id="lbl-panel-header">Board CAD Controls (mm)</span>
+    <span id="imperial-readout" style="font-size:10px; color:var(--text-dim); font-weight:600;">4.13 × 6.89 in</span>
+  </div>
+  <div class="panel-body">
+
+    <div class="card">
+      <div class="section-title" id="lbl-sec-board">Board Dimensions</div>
+      <div class="grid-2">
+        <div class="field"><label id="lbl-bw">Width (X)</label><input type="number" id="board-w" value="105" step="1"></div>
+        <div class="field"><label id="lbl-bh">Height (Y)</label><input type="number" id="board-h" value="175" step="1"></div>
+        <div class="field"><label id="lbl-bt">Thickness (Z)</label><input type="number" id="board-t" value="14" step="0.5"></div>
+        <div class="field"><label id="lbl-br">Corner Radius</label><input type="number" id="board-r" value="4" step="0.5"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title" id="lbl-sec-text">Text Protrusion</div>
+      <div class="preset-row">
+        <button id="btn-th-05" class="preset-btn" onclick="setTextHeight(0.5)">0.5 mm Raised</button>
+        <button id="btn-th-10" class="preset-btn active-preset" onclick="setTextHeight(1.0)">1.0 mm Raised</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title" id="lbl-sec-tray">Parts Tray (Auto-Reflows Board)</div>
+      <div class="grid-2">
+        <button id="btn-tray-toggle" onclick="toggleTray()">Remove Tray</button>
+        <button id="btn-tray-select" onclick="selectFirstTray()">Edit Tray</button>
+      </div>
+      <button id="btn-tray-add" class="preset-btn" style="width:100%;" onclick="addExtraTray()">+ Add Another Tray</button>
+    </div>
+
+    <div class="card">
+      <div class="section-title" id="lbl-sec-rows">Hole Rows (Auto-Aligned)</div>
+      <div class="row-bar">
+        <button id="btn-minus-row" onclick="adjustHoleRows(-1)">− Row</button>
+        <span class="row-count" id="row-count-label">Rows: 7</span>
+        <button id="btn-plus-row" onclick="adjustHoleRows(1)">+ Row</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title" id="lbl-sec-dia">New Hole Diameter & Presets</div>
+      <div class="field"><label id="lbl-def-dia">Default Hole Ø (mm)</label><input type="number" id="default-dia" value="3.0" step="0.2"></div>
+      <div class="preset-row">
+        <button class="preset-btn" onclick="applyHoleSizePreset(1.6)">Pin 1.6mm</button>
+        <button class="preset-btn" onclick="applyHoleSizePreset(2.2)">Pivot 2.2mm</button>
+        <button class="preset-btn" onclick="applyHoleSizePreset(3.0)">Rod 3.0mm</button>
+        <button class="preset-btn" onclick="applyHoleSizePreset(6.2)">Roller 6.2mm</button>
+      </div>
+    </div>
+
+    <div class="card" id="selection-panel">
+      <div class="section-title" id="lbl-sec-sel">Selected Item</div>
+      <div id="no-selection" style="font-size:12px; color:var(--text-dim);">Tap any hole, label, tray, divider, or key icon to edit dimensions live.</div>
+      <div id="item-controls" style="display:none; flex-direction:column; gap:8px;">
+        <div class="grid-2">
+          <div class="field"><label id="lbl-sx">Pos X (mm)</label><input type="number" id="sel-x" step="0.5"></div>
+          <div class="field"><label id="lbl-sy">Pos Y (mm)</label><input type="number" id="sel-y" step="0.5"></div>
+        </div>
+
+        <div id="hole-fields" style="display:none; flex-direction:column; gap:6px;">
+          <button id="btn-add-hole-row" class="primary" style="width:100%;" onclick="addHoleToSelectedRow()">+ Add Another Hole to This Row</button>
+          <button id="btn-space-row" class="preset-btn" style="width:100%;" onclick="spaceSelectedRowEvenly()">Space Row Evenly (6.5 mm)</button>
+          <div class="grid-2">
+            <div class="field"><label id="lbl-sdia">Hole Diameter (mm)</label><input type="number" id="sel-dia" step="0.2"></div>
+            <div class="field"><label id="lbl-shdepth">Hole Depth (mm)</label><input type="number" id="sel-hdepth" step="0.5"></div>
+          </div>
+          <div class="preset-row">
+            <button class="preset-btn" onclick="applyHoleSizePreset(1.6)">Ø 1.6mm</button>
+            <button class="preset-btn" onclick="applyHoleSizePreset(2.2)">Ø 2.2mm</button>
+            <button class="preset-btn" onclick="applyHoleSizePreset(3.0)">Ø 3.0mm</button>
+            <button id="btn-full-depth" class="preset-btn" onclick="setSelectedHoleThrough()">Full Depth (Z)</button>
+          </div>
+        </div>
+
+        <div id="text-fields" style="display:none; flex-direction:column; gap:7px;">
+          <div class="field"><label id="lbl-stext">Key Text</label><input type="text" id="sel-text"></div>
+          <div class="field"><label id="lbl-sfsize">Font Size (mm)</label><input type="number" id="sel-fsize" step="0.5"></div>
+        </div>
+
+        <div id="pocket-fields" style="display:none; flex-direction:column; gap:6px;">
+          <div class="grid-2">
+            <div class="field"><label id="lbl-spw">Tray Width (mm)</label><input type="number" id="sel-pw" step="1"></div>
+            <div class="field"><label id="lbl-sph">Tray Height (mm)</label><input type="number" id="sel-ph" step="1"></div>
+            <div class="field"><label id="lbl-spdepth">Tray Depth (mm)</label><input type="number" id="sel-pdepth" step="0.5"></div>
+            <div class="field"><label id="lbl-scenter">Center X</label><button id="btn-center-tray" class="preset-btn" style="margin-top:1px;" onclick="centerSelectedTrayX()">Center X = 0</button></div>
+          </div>
+        </div>
+
+        <div id="divider-fields" class="grid-2" style="display:none;">
+          <div class="field"><label id="lbl-sdlen">Length (mm)</label><input type="number" id="sel-dlen" step="1"></div>
+          <div class="field"><label id="lbl-sdrot">Orientation</label>
+            <select id="sel-drot">
+              <option id="opt-dh" value="h">Horizontal</option>
+              <option id="opt-dv" value="v">Vertical</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="keyicon-fields" class="grid-2" style="display:none;">
+          <div class="field"><label id="lbl-sktype">Key Shape</label>
+            <select id="sel-ktype">
+              <option id="opt-kcup" value="cup">Pad Cup + Arm</option>
+              <option id="opt-kring" value="ring">Open Ring Key</option>
+              <option id="opt-ktrill" value="trill">Trill / Lever</option>
+            </select>
+          </div>
+          <div class="field"><label id="lbl-skscale">Scale</label><input type="number" id="sel-kscale" step="0.1" value="1.0"></div>
+        </div>
+
+        <div class="grid-2" style="margin-top:4px;">
+          <button id="btn-dup" onclick="duplicateSelected()">Duplicate</button>
+          <button id="btn-del" class="danger" onclick="deleteSelected()">Delete</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<button id="toggle-sidebar" onclick="document.getElementById('sidebar').classList.toggle('collapsed')">☰ Inspector</button>
+<div id="status-pill">Mode: Select / Drag items (snap guides appear on align)</div>
+
+<div id="view-controls">
+  <button id="btn-view-top" onclick="setCameraView('top')">Top View</button>
+  <button id="btn-view-iso" onclick="setCameraView('iso')">3D View</button>
+</div>
+
+<div id="dim-popover">
+  <div id="dim-popover-title">
+    <span id="dim-popover-label">Dimension (mm)</span>
+    <button style="padding:2px 6px; font-size:11px;" onclick="closeDimPopover()">✕</button>
+  </div>
+  <div id="dim-popover-inputs">
+    <input type="number" id="dim-val-1" step="0.5" placeholder="mm">
+    <input type="number" id="dim-val-2" step="0.5" placeholder="H" style="display:none;">
+    <input type="number" id="dim-val-3" step="0.5" placeholder="D" style="display:none;">
+    <button class="primary" style="padding:5px 9px;" onclick="commitDimPopover()">Apply</button>
+  </div>
+</div>
+
+<div id="export-modal">
+  <div id="export-card">
+    <div style="font-weight:700; font-size:14px;" id="export-modal-title">Save Exported Model</div>
+    <div style="font-size:12px; color:var(--text-dim);" id="export-modal-desc">Use Share / Open to save to your iPad Files app.</div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
+      <button onclick="closeExportModal()">Close</button>
+      <a id="export-direct-link" class="primary" style="text-decoration:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600; background:var(--accent); color:#fff;">Open / Save File</a>
+    </div>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  en: {
+    tplFlute: 'Flute', tplClarinet: 'Clarinet', tplSaxophone: 'Saxophone', tplOboe: 'Oboe', tplBassoon: 'Bassoon',
+    resetPreset: 'Reset Preset', undo: 'Undo', redo: 'Redo',
+    select: 'Select / Move', hole: '+ Hole', row: '+ Hole Row', text: '+ Label', divider: '+ Divider', keyicon: '+ Key Icon',
+    dimsOn: 'Dimensions: ON', dimsOff: 'Dimensions: OFF', autoFit: 'Auto-Fit Layout',
+    exportSTL: 'Export STL', exportSTEP: 'Export STEP',
+    panelHeader: 'Board CAD Controls (mm)', secBoard: 'Board Dimensions',
+    bw: 'Width (X)', bh: 'Height (Y)', bt: 'Thickness (Z)', br: 'Corner Radius',
+    secText: 'Text Protrusion', th05: '0.5 mm Raised', th10: '1.0 mm Raised',
+    secTray: 'Parts Tray (Auto-Reflows)', addTray: 'Add Tray', removeTray: 'Remove Tray', editTray: 'Edit Tray', addExtraTray: '+ Add Another Tray',
+    secRows: 'Hole Rows (Auto-Aligned)', minusRow: '− Row', plusRow: '+ Row', rowsPrefix: 'Rows: ',
+    secDia: 'New Hole Diameter & Presets', defDia: 'Default Hole Ø (mm)',
+    secSel: 'Selected Item', noSel: 'Tap any hole, label, tray, divider, or key icon to edit dimensions live.',
+    sx: 'Pos X (mm)', sy: 'Pos Y (mm)', addHoleRow: '+ Add Another Hole to This Row', spaceRow: 'Space Row Evenly (6.5 mm)',
+    sdia: 'Hole Diameter (mm)', shdepth: 'Hole Depth (mm)', fullDepth: 'Full Depth (Z)',
+    stext: 'Key Text', sfsize: 'Font Size (mm)',
+    spw: 'Tray Width (mm)', sph: 'Tray Height (mm)', spdepth: 'Tray Depth (mm)', scenter: 'Center X', centerBtn: 'Center X = 0',
+    sdlen: 'Length (mm)', sdrot: 'Orientation', dh: 'Horizontal', dv: 'Vertical',
+    sktype: 'Key Shape', kcup: 'Pad Cup + Arm', kring: 'Open Ring Key', ktrill: 'Trill / Lever', skscale: 'Scale',
+    dup: 'Duplicate', del: 'Delete', inspector: '☰ Inspector', topView: 'Top View', isoView: '3D View',
+    hintSelect: 'Mode: Select / Drag items (tap dimension labels to edit mm)',
+    hintHole: 'Mode: Tap board to place single Screw/Rod Hole',
+    hintRow: 'Mode: Tap board to place a 4-hole Stack Array',
+    hintText: 'Mode: Tap board to place Raised Black Key Label',
+    hintDivider: 'Mode: Tap board to place Section Divider Line',
+    hintKeyicon: 'Mode: Tap board to place Woodwind Key Diagram'
+  },
+  es: {
+    tplFlute: 'Flauta', tplClarinet: 'Clarinete', tplSaxophone: 'Saxofón', tplOboe: 'Oboe', tplBassoon: 'Fagot',
+    resetPreset: 'Restaurar Preset', undo: 'Deshacer', redo: 'Rehacer',
+    select: 'Seleccionar / Mover', hole: '+ Orificio', row: '+ Fila', text: '+ Etiqueta', divider: '+ Divisor', keyicon: '+ Icono',
+    dimsOn: 'Cotas: ON', dimsOff: 'Cotas: OFF', autoFit: 'Autoajustar',
+    exportSTL: 'Exportar STL', exportSTEP: 'Exportar STEP',
+    panelHeader: 'Controles CAD (mm)', secBoard: 'Dimensiones de Tabla',
+    bw: 'Ancho (X)', bh: 'Alto (Y)', bt: 'Grosor (Z)', br: 'Radio Esquina',
+    secText: 'Relieve de Texto', th05: '0.5 mm Relieve', th10: '1.0 mm Relieve',
+    secTray: 'Bandeja (Autoajuste)', addTray: 'Añadir Bandeja', removeTray: 'Quitar Bandeja', editTray: 'Editar Bandeja', addExtraTray: '+ Añadir Otra Bandeja',
+    secRows: 'Filas (Autoalineadas)', minusRow: '− Fila', plusRow: '+ Fila', rowsPrefix: 'Filas: ',
+    secDia: 'Diámetro Nuevo Orificio', defDia: 'Ø Predeterminado (mm)',
+    secSel: 'Elemento Seleccionado', noSel: 'Toca un orificio, etiqueta, bandeja, divisor o icono para editar.',
+    sx: 'Pos X (mm)', sy: 'Pos Y (mm)', addHoleRow: '+ Añadir Orificio a Esta Fila', spaceRow: 'Espaciar Fila (6.5 mm)',
+    sdia: 'Diámetro (mm)', shdepth: 'Profundidad (mm)', fullDepth: 'Pasante (Z)',
+    stext: 'Texto Clave', sfsize: 'Tamaño Fuente (mm)',
+    spw: 'Ancho Bandeja (mm)', sph: 'Alto Bandeja (mm)', spdepth: 'Prof. Bandeja (mm)', scenter: 'Centrar X', centerBtn: 'Centrar X = 0',
+    sdlen: 'Longitud (mm)', sdrot: 'Orientación', dh: 'Horizontal', dv: 'Vertical',
+    sktype: 'Forma Llave', kcup: 'Zapatilla + Brazo', kring: 'Anillo Abierto', ktrill: 'Trino / Palanca', skscale: 'Escala',
+    dup: 'Duplicar', del: 'Eliminar', inspector: '☰ Inspector', topView: 'Vista Superior', isoView: 'Vista 3D',
+    hintSelect: 'Modo: Seleccionar / Arrastrar (toca cotas para editar mm)',
+    hintHole: 'Modo: Toca la tabla para poner un orificio',
+    hintRow: 'Modo: Toca para poner una fila de 4 orificios',
+    hintText: 'Modo: Toca para poner etiqueta en relieve',
+    hintDivider: 'Modo: Toca para poner línea divisoria',
+    hintKeyicon: 'Modo: Toca para poner icono de llave'
+  },
+  fr: {
+    tplFlute: 'Flûte', tplClarinet: 'Clarinette', tplSaxophone: 'Saxophone', tplOboe: 'Hautbois', tplBassoon: 'Basson',
+    resetPreset: 'Réinit. Preset', undo: 'Annuler', redo: 'Rétablir',
+    select: 'Sélection / Déplacer', hole: '+ Trou', row: '+ Rangée', text: '+ Étiquette', divider: '+ Séparateur', keyicon: '+ Clé',
+    dimsOn: 'Cotes : ON', dimsOff: 'Cotes : OFF', autoFit: 'Auto-Ajuster',
+    exportSTL: 'Exporter STL', exportSTEP: 'Exporter STEP',
+    panelHeader: 'Contrôles CAD (mm)', secBoard: 'Dimensions Planche',
+    bw: 'Largeur (X)', bh: 'Hauteur (Y)', bt: 'Épaisseur (Z)', br: 'Rayon Coin',
+    secText: 'Relief Texte', th05: '0.5 mm Relief', th10: '1.0 mm Relief',
+    secTray: 'Bac (Auto-Ajustement)', addTray: 'Ajouter Bac', removeTray: 'Retirer Bac', editTray: 'Modifier Bac', addExtraTray: '+ Ajouter Autre Bac',
+    secRows: 'Rangées (Alignées)', minusRow: '− Rangée', plusRow: '+ Rangée', rowsPrefix: 'Rangées : ',
+    secDia: 'Diamètre Nouveau Trou', defDia: 'Ø Défaut (mm)',
+    secSel: 'Élément Sélectionné', noSel: 'Touchez un trou, texte, bac, séparateur ou icône.',
+    sx: 'Pos X (mm)', sy: 'Pos Y (mm)', addHoleRow: '+ Ajouter un Trou à la Rangée', spaceRow: 'Espacer Rangée (6.5 mm)',
+    sdia: 'Diamètre (mm)', shdepth: 'Profondeur (mm)', fullDepth: 'Traversant (Z)',
+    stext: 'Texte', sfsize: 'Taille Police (mm)',
+    spw: 'Larg. Bac (mm)', sph: 'Haut. Bac (mm)', spdepth: 'Prof. Bac (mm)', scenter: 'Centrer X', centerBtn: 'Centrer X = 0',
+    sdlen: 'Longueur (mm)', sdrot: 'Orientation', dh: 'Horizontal', dv: 'Vertical',
+    sktype: 'Forme Clé', kcup: 'Plateau + Bras', kring: 'Anneau Ouvert', ktrill: 'Trille / Levier', skscale: 'Échelle',
+    dup: 'Dupliquer', del: 'Supprimer', inspector: '☰ Inspecteur', topView: 'Vue Dessus', isoView: 'Vue 3D',
+    hintSelect: 'Mode : Sélection / Glisser (touchez les cotes pour modifier)',
+    hintHole: 'Mode : Touchez pour placer un trou',
+    hintRow: 'Mode : Touchez pour placer 4 trous',
+    hintText: 'Mode : Touchez pour placer une étiquette',
+    hintDivider: 'Mode : Touchez pour placer un séparateur',
+    hintKeyicon: 'Mode : Touchez pour placer une icône de clé'
+  },
+  de: {
+    tplFlute: 'Querflöte', tplClarinet: 'Klarinette', tplSaxophone: 'Saxophon', tplOboe: 'Oboe', tplBassoon: 'Fagott',
+    resetPreset: 'Preset Reset', undo: 'Rückgängig', redo: 'Wiederholen',
+    select: 'Auswahl / Schieben', hole: '+ Loch', row: '+ Reihe', text: '+ Label', divider: '+ Trennlinie', keyicon: '+ Klappe',
+    dimsOn: 'Maße: AN', dimsOff: 'Maße: AUS', autoFit: 'Auto-Anpassen',
+    exportSTL: 'STL Export', exportSTEP: 'STEP Export',
+    panelHeader: 'CAD-Steuerung (mm)', secBoard: 'Plattenmaße',
+    bw: 'Breite (X)', bh: 'Höhe (Y)', bt: 'Dicke (Z)', br: 'Eckradius',
+    secText: 'Schrift-Relief', th05: '0.5 mm Erhaben', th10: '1.0 mm Erhaben',
+    secTray: 'Teilefach (Auto-Layout)', addTray: 'Fach hinzu', removeTray: 'Fach entfernen', editTray: 'Fach editieren', addExtraTray: '+ Weiteres Fach',
+    secRows: 'Reihen (Ausgerichtet)', minusRow: '− Reihe', plusRow: '+ Reihe', rowsPrefix: 'Reihen: ',
+    secDia: 'Neuer Lochdurchmesser', defDia: 'Standard-Ø (mm)',
+    secSel: 'Ausgewähltes Element', noSel: 'Loch, Label, Fach, Linie oder Klappe antippen.',
+    sx: 'Pos X (mm)', sy: 'Pos Y (mm)', addHoleRow: '+ Loch zu dieser Reihe', spaceRow: 'Reihe verteilen (6.5 mm)',
+    sdia: 'Durchmesser (mm)', shdepth: 'Lochtiefe (mm)', fullDepth: 'Durchgang (Z)',
+    stext: 'Beschriftung', sfsize: 'Schriftgröße (mm)',
+    spw: 'Fachbreite (mm)', sph: 'Fachtiefe Y (mm)', spdepth: 'Fachtiefe Z (mm)', scenter: 'X zentrieren', centerBtn: 'X = 0 zentrieren',
+    sdlen: 'Länge (mm)', sdrot: 'Ausrichtung', dh: 'Horizontal', dv: 'Vertikal',
+    sktype: 'Klappenform', kcup: 'Polster + Arm', kring: 'Ringklappe', ktrill: 'Triller / Hebel', skscale: 'Skalierung',
+    dup: 'Duplizieren', del: 'Löschen', inspector: '☰ Inspektor', topView: 'Draufsicht', isoView: '3D-Ansicht',
+    hintSelect: 'Modus: Auswählen / Ziehen (Maßtexte antippen zum Ändern)',
+    hintHole: 'Modus: Tippen für einzelnes Loch',
+    hintRow: 'Modus: Tippen für 4er-Lochreihe',
+    hintText: 'Modus: Tippen für erhabenes Label',
+    hintDivider: 'Modus: Tippen für Trennlinie',
+    hintKeyicon: 'Modus: Tippen für Klappensymbol'
+  },
+  zh: {
+    tplFlute: '长笛', tplClarinet: '单簧管', tplSaxophone: '萨克斯管', tplOboe: '双簧管', tplBassoon: '巴松管',
+    resetPreset: '重置预设', undo: '撤销', redo: '重做',
+    select: '选择 / 移动', hole: '+ 孔位', row: '+ 孔列', text: '+ 标签', divider: '+ 分隔线', keyicon: '+ 键图',
+    dimsOn: '尺寸标注: 开', dimsOff: '尺寸标注: 关', autoFit: '自动对齐布局',
+    exportSTL: '导出 STL', exportSTEP: '导出 STEP',
+    panelHeader: '面板 CAD 控制 (mm)', secBoard: '面板尺寸',
+    bw: '宽度 (X)', bh: '高度 (Y)', bt: '厚度 (Z)', br: '圆角半径',
+    secText: '文字凸起', th05: '0.5 mm 凸起', th10: '1.0 mm 凸起',
+    secTray: '零件托盘（自动重排）', addTray: '添加托盘', removeTray: '移除托盘', editTray: '编辑托盘', addExtraTray: '+ 添加额外托盘',
+    secRows: '孔列（自动对齐）', minusRow: '− 列', plusRow: '+ 列', rowsPrefix: '列数: ',
+    secDia: '新孔径与预设', defDia: '默认孔径 Ø (mm)',
+    secSel: '当前选中项', noSel: '点击孔位、标签、托盘、分隔线或键图以实时编辑尺寸。',
+    sx: '位置 X (mm)', sy: '位置 Y (mm)', addHoleRow: '+ 在此列添加孔位', spaceRow: '等距排列此列 (6.5 mm)',
+    sdia: '孔径 (mm)', shdepth: '孔深 (mm)', fullDepth: '贯通 (Z)',
+    stext: '键位文字', sfsize: '字体大小 (mm)',
+    spw: '托盘宽 (mm)', sph: '托盘高 (mm)', spdepth: '托盘深 (mm)', scenter: '居中 X', centerBtn: '居中 X = 0',
+    sdlen: '长度 (mm)', sdrot: '方向', dh: '水平', dv: '垂直',
+    sktype: '键位形状', kcup: '垫杯 + 连杆', kring: '开环键', ktrill: '颤音 / 杠杆', skscale: '缩放',
+    dup: '复制', del: '删除', inspector: '☰ 检查器', topView: '俯视图', isoView: '3D 视图',
+    hintSelect: '模式：选择 / 拖动（点击尺寸标签可输入数值）',
+    hintHole: '模式：点击面板放置单个螺钉/轴孔',
+    hintRow: '模式：点击面板放置 4 孔阵列',
+    hintText: '模式：点击面板放置凸起黑色标签',
+    hintDivider: '模式：点击面板放置分隔线',
+    hintKeyicon: '模式：点击面板放置木管键图'
+  },
+  ja: {
+    tplFlute: 'フルート', tplClarinet: 'クラリネット', tplSaxophone: 'サクソフォン', tplOboe: 'オーボエ', tplBassoon: 'ファゴット',
+    resetPreset: 'プリセット初期化', undo: '元に戻す', redo: 'やり直す',
+    select: '選択 / 移動', hole: '+ 穴', row: '+ 穴列', text: '+ ラベル', divider: '+ 仕切り', keyicon: '+ キィ図',
+    dimsOn: '寸法表示: ON', dimsOff: '寸法表示: OFF', autoFit: '自動整列フィット',
+    exportSTL: 'STL 出力', exportSTEP: 'STEP 出力',
+    panelHeader: 'ボードCAD設定 (mm)', secBoard: 'ボード寸法',
+    bw: '幅 (X)', bh: '高さ (Y)', bt: '厚み (Z)', br: '角R',
+    secText: '文字の浮き出し', th05: '0.5 mm 浮き出し', th10: '1.0 mm 浮き出し',
+    secTray: 'パーツトレイ（自動再配置）', addTray: 'トレイ追加', removeTray: 'トレイ削除', editTray: 'トレイ編集', addExtraTray: '+ トレイを追加',
+    secRows: '穴列（自動整列）', minusRow: '− 列', plusRow: '+ 列', rowsPrefix: '列数: ',
+    secDia: '新規穴径とプリセット', defDia: '既定の穴径 Ø (mm)',
+    secSel: '選択中の要素', noSel: '穴・ラベル・トレイ・仕切り・キィ図をタップして編集。',
+    sx: '位置 X (mm)', sy: '位置 Y (mm)', addHoleRow: '+ この列に穴を追加', spaceRow: '列を等間隔に整列 (6.5 mm)',
+    sdia: '穴径 (mm)', shdepth: '穴深さ (mm)', fullDepth: '貫通 (Z)',
+    stext: 'ラベル文字', sfsize: '文字サイズ (mm)',
+    spw: 'トレイ幅 (mm)', sph: 'トレイ奥行 (mm)', spdepth: 'トレイ深さ (mm)', scenter: 'X中央揃え', centerBtn: 'X = 0 に揃える',
+    sdlen: '長さ (mm)', sdrot: '向き', dh: '水平', dv: '垂直',
+    sktype: 'キィ形状', kcup: 'タンポ＋アーム', kring: 'リングキィ', ktrill: 'トリル／レバー', skscale: '倍率',
+    dup: '複製', del: '削除', inspector: '☰ インスペクタ', topView: '上面図', isoView: '3D表示',
+    hintSelect: 'モード: 選択 / ドラッグ（寸法ラベルをタップして数値入力）',
+    hintHole: 'モード: ボードをタップして穴を追加',
+    hintRow: 'モード: ボードをタップして4穴列を追加',
+    hintText: 'モード: ボードをタップしてラベルを追加',
+    hintDivider: 'モード: ボードをタップして仕切り線を追加',
+    hintKeyicon: 'モード: ボードをタップしてキィ図を追加'
+  }
+};
+
+const BOARD_TERMS = {
+  'B/Bb Lever': { es: 'Palanca B/Bb', fr: 'Levier Si/Sib', de: 'H/B-Hebel', zh: 'B/Bb 杠杆', ja: 'B/Bb レバー' },
+  'Offset G': { es: 'Sol Desplazado', fr: 'Sol Décalé', de: 'Vorgezogenes G', zh: '偏置 G 键', ja: 'オフセットG' },
+  'RH Stack': { es: 'Mano Derecha', fr: 'Main Droite', de: 'Rechte Hand', zh: '右手主键', ja: '右手スタック' },
+  'Trill Key': { es: 'Llave Trino', fr: 'Clé de Trille', de: 'Trillerklappe', zh: '颤音键', ja: 'トリルキィ' },
+  'Foot Joint': { es: 'Pata', fr: 'Patte', de: 'Fußstück', zh: '尾管', ja: '足部管' },
+  'CLARINET': { es: 'CLARINETE', fr: 'CLARINETTE', de: 'KLARINETTE', zh: '单簧管', ja: 'クラリネット' },
+  'TOP': { es: 'SUPERIOR', fr: 'HAUT', de: 'OBERSTÜCK', zh: '上节', ja: '上管' },
+  'BOTTOM': { es: 'INFERIOR', fr: 'BAS', de: 'UNTERSTÜCK', zh: '下节', ja: '下管' },
+  'Thumb': { es: 'Pulgar', fr: 'Pouce', de: 'Daumen', zh: '拇指键', ja: '親指キィ' },
+  'Register': { es: 'Portavoz', fr: 'Clé de 12e', de: 'Duodezim', zh: '泛音键', ja: 'レジスター' },
+  'Bb Trill': { es: 'Trino Sib', fr: 'Trille Sib', de: 'B-Triller', zh: 'Bb 颤音', ja: 'Bb トリル' },
+  'Trill': { es: 'Trino', fr: 'Trille', de: 'Triller', zh: '颤音', ja: 'トリル' },
+  'G# Top': { es: 'Sol# Sup.', fr: 'Sol# Haut', de: 'Gis Oben', zh: '上 G#', ja: '上管 G#' },
+  'A Ring': { es: 'Anillo La', fr: 'Anneau La', de: 'A-Ring', zh: 'A 环键', ja: 'A リング' },
+  'B Ring': { es: 'Anillo Si', fr: 'Anneau Si', de: 'H-Ring', zh: 'B 环键', ja: 'B リング' },
+  'G# Bottom': { es: 'Sol# Inf.', fr: 'Sol# Bas', de: 'Gis Unten', zh: '下 G#', ja: '下管 G#' },
+  'Side Bb': { es: 'Sib Lateral', fr: 'Sib Latéral', de: 'Seiten-B', zh: '侧 Bb', ja: 'サイド Bb' },
+  'Side C': { es: 'Do Lateral', fr: 'Do Latéral', de: 'Seiten-C', zh: '侧 C', ja: 'サイド C' },
+  'F Ring': { es: 'Anillo Fa', fr: 'Anneau Fa', de: 'F-Ring', zh: 'F 环键', ja: 'F リング' },
+  'Bb Full': { es: 'Sib Comp.', fr: 'Sib Comp.', de: 'Voll-B', zh: '全 Bb', ja: 'フル Bb' },
+  'Neck': { es: 'Tudel', fr: 'Bocal', de: 'S-Bogen', zh: '弯脖', ja: 'ネック' },
+  'Lyre': { es: 'Atril', fr: 'Lyre', de: 'Notenhalter', zh: '谱架座', ja: '譜面立て' },
+  'Socket': { es: 'Casquillo', fr: 'Emboîture', de: 'Hülse', zh: '接口套', ja: 'ソケット' },
+  'F Lever': { es: 'Palanca Fa', fr: 'Levier Fa', de: 'F-Hebel', zh: 'F 杠杆', ja: 'F レバー' },
+  'F Rocker': { es: 'Balancín Fa', fr: 'Bascule Fa', de: 'F-Wippe', zh: 'F 跷板', ja: 'F ロッカー' },
+  'High F#': { es: 'Fa# Agudo', fr: 'Fa# Aigu', de: 'Hoch-Fis', zh: '高音 F#', ja: 'ハイ F#' },
+  'Fork F#': { es: 'Fa# Horq.', fr: 'Fourche Fa#', de: 'Gabel-Fis', zh: '叉指 F#', ja: 'フォーク F#' },
+  'High F# Lever': { es: 'Pal. Fa# Ag.', fr: 'Lev. Fa# Aigu', de: 'Hoch-Fis Hebel', zh: '高 F# 杠杆', ja: 'ハイF#レバー' },
+  'Octave': { es: 'Octava', fr: 'Octave', de: 'Oktave', zh: '八度键', ja: 'オクターブ' },
+  'Upper Stack': { es: 'Cuerpo Sup.', fr: 'Main Gauche', de: 'Linke Hand', zh: '上键组', ja: '上段スタック' },
+  'Lower Stack': { es: 'Cuerpo Inf.', fr: 'Main Droite', de: 'Rechte Hand', zh: '下键组', ja: '下段スタック' },
+  'Low A': { es: 'La Grave', fr: 'La Grave', de: 'Tief-A', zh: '低音 A', ja: 'ロー A' },
+  'Lever': { es: 'Palanca', fr: 'Levier', de: 'Hebel', zh: '杠杆', ja: 'レバー' },
+  'Key': { es: 'Llave', fr: 'Clé', de: 'Klappe', zh: '按键', ja: 'キィ' },
+  'OBOE': { es: 'OBOE', fr: 'HAUTBOIS', de: 'OBOE', zh: '双簧管', ja: 'オーボエ' },
+  '1st Octave': { es: '1ª Octava', fr: '1re Octave', de: '1. Oktave', zh: '第一八度', ja: '第1オクターブ' },
+  'D Trill': { es: 'Trino Re', fr: 'Trille Ré', de: 'D-Triller', zh: 'D 颤音', ja: 'D トリル' },
+  'C# Trill': { es: 'Trino Do#', fr: 'Trille Do#', de: 'Cis-Triller', zh: 'C# 颤音', ja: 'C# トリル' },
+  'B Key': { es: 'Llave Si', fr: 'Clé Si', de: 'H-Klappe', zh: 'B 键', ja: 'B キィ' },
+  'C Vent': { es: 'Vent. Do', fr: 'Corresp. Do', de: 'C-Ventil', zh: 'C 气孔', ja: 'C ベント' },
+  'A Key': { es: 'Llave La', fr: 'Clé La', de: 'A-Klappe', zh: 'A 键', ja: 'A キィ' },
+  'Bb Vent': { es: 'Vent. Sib', fr: 'Corresp. Sib', de: 'B-Ventil', zh: 'Bb 气孔', ja: 'Bb ベント' },
+  'G Key': { es: 'Llave Sol', fr: 'Clé Sol', de: 'G-Klappe', zh: 'G 键', ja: 'G キィ' },
+  'F Key': { es: 'Llave Fa', fr: 'Clé Fa', de: 'F-Klappe', zh: 'F 键', ja: 'F キィ' },
+  'F# Key': { es: 'Llave Fa#', fr: 'Clé Fa#', de: 'Fis-Klappe', zh: 'F# 键', ja: 'F# キィ' },
+  'E Key': { es: 'Llave Mi', fr: 'Clé Mi', de: 'E-Klappe', zh: 'E 键', ja: 'E キィ' },
+  'D Key': { es: 'Llave Re', fr: 'Clé Ré', de: 'D-Klappe', zh: 'D 键', ja: 'D キィ' },
+  'C Key': { es: 'Llave Do', fr: 'Clé Do', de: 'C-Klappe', zh: 'C 键', ja: 'C キィ' },
+  'Low C': { es: 'Do Grave', fr: 'Do Grave', de: 'Tief-C', zh: '低音 C', ja: 'ロー C' },
+  'Low B': { es: 'Si Grave', fr: 'Si Grave', de: 'Tief-H', zh: '低音 B', ja: 'ロー B' },
+  'Bassoon': { es: 'Fagot', fr: 'Basson', de: 'Fagott', zh: '巴松管', ja: 'ファゴット' },
+  'Bell': { es: 'Campana', fr: 'Pavillon', de: 'Schallstück', zh: '喇叭口', ja: 'ベル' },
+  'Push Rods': { es: 'Varillas', fr: 'Tiges', de: 'Drückerstangen', zh: '推杆', ja: 'プッシュロッド' },
+  'Bass': { es: 'Tudel Bajo', fr: 'Grande Branche', de: 'Bassstange', zh: '低音管', ja: 'バスジョイント' },
+  'Front Boot': { es: 'Culata Ant.', fr: 'Culasse Av.', de: 'Stiefel Vorne', zh: '前靴管', ja: 'ブーツ表' },
+  'Back Boot': { es: 'Culata Post.', fr: 'Culasse Arr.', de: 'Stiefel Hinten', zh: '后靴管', ja: 'ブーツ裏' },
+  'Tenor Joint': { es: 'Cuerpo Tenor', fr: 'Petite Branche', de: 'Flügel', zh: '次中音管', ja: 'テナージョイント' },
+  'Whisper': { es: 'Llave Susurro', fr: 'Clé de Pianissimo', de: 'Pianoklappe', zh: '弱音键', ja: 'ウィスパー' }
+};
+
+function translateBoardText(baseText) {
+  if (!baseText) return '';
+  if (currentLang === 'en') return baseText;
+  const entry = BOARD_TERMS[baseText];
+  if (entry && entry[currentLang]) return entry[currentLang];
+  return baseText;
+}
+
+let currentLang = 'en';
+let showDimensions = true;
+let activeDimField = null;
+
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+}
+
+function updateDimsButtonUI() {
+  const btn = document.getElementById('btn-toggle-dims');
+  btn.textContent = showDimensions ? t('dimsOn') : t('dimsOff');
+  btn.classList.toggle('active', showDimensions);
+}
+
+function toggleDimensions() {
+  showDimensions = !showDimensions;
+  if (!showDimensions) closeDimPopover();
+  updateDimsButtonUI();
+  rebuildBoard();
+}
+
+function openDimPopover(fieldType, clientX, clientY) {
+  activeDimField = fieldType;
+  const pop = document.getElementById('dim-popover');
+  const lbl = document.getElementById('dim-popover-label');
+  const i1 = document.getElementById('dim-val-1');
+  const i2 = document.getElementById('dim-val-2');
+  const i3 = document.getElementById('dim-val-3');
+
+  i2.style.display = 'none';
+  i3.style.display = 'none';
+
+  if (fieldType === 'width') {
+    lbl.textContent = 'Board Width X (mm)';
+    i1.value = boardState.width;
+  } else if (fieldType === 'height') {
+    lbl.textContent = 'Board Height Y (mm)';
+    i1.value = boardState.height;
+  } else if (fieldType === 'thickness') {
+    lbl.textContent = 'Board Thickness Z (mm)';
+    i1.value = boardState.thickness;
+  } else if (fieldType === 'tray' && boardState.pockets.length > 0) {
+    const p = boardState.pockets[0];
+    lbl.textContent = 'Tray W × H × Depth (mm)';
+    i1.value = p.w;
+    i2.value = p.h;
+    i3.value = p.depth;
+    i2.style.display = 'inline-block';
+    i3.style.display = 'inline-block';
+  } else {
+    return;
+  }
+
+  const clampedX = Math.max(12, Math.min(window.innerWidth - 240, clientX));
+  const clampedY = Math.max(80, Math.min(window.innerHeight - 110, clientY));
+  pop.style.left = `${clampedX}px`;
+  pop.style.top = `${clampedY}px`;
+  pop.style.display = 'flex';
+  setTimeout(() => { i1.focus(); i1.select(); }, 10);
+}
+
+function closeDimPopover() {
+  activeDimField = null;
+  document.getElementById('dim-popover').style.display = 'none';
+}
+
+function commitDimPopover() {
+  if (!activeDimField) return;
+  pushHistory();
+  const v1 = parseFloat(document.getElementById('dim-val-1').value);
+  const v2 = parseFloat(document.getElementById('dim-val-2').value);
+  const v3 = parseFloat(document.getElementById('dim-val-3').value);
+
+  if (activeDimField === 'width' && !isNaN(v1)) {
+    boardState.width = Math.max(40, v1);
+  } else if (activeDimField === 'height' && !isNaN(v1)) {
+    boardState.height = Math.max(40, v1);
+  } else if (activeDimField === 'thickness' && !isNaN(v1)) {
+    boardState.thickness = Math.max(8, v1);
+  } else if (activeDimField === 'tray' && boardState.pockets.length > 0) {
+    const p = boardState.pockets[0];
+    if (!isNaN(v1)) p.w = Math.max(10, v1);
+    if (!isNaN(v2)) p.h = Math.max(10, v2);
+    if (!isNaN(v3)) p.depth = Math.max(2, v3);
+  }
+
+  autoFitLayout();
+  syncBoardInputs();
+  updateSelectionUI();
+  rebuildBoard();
+  closeDimPopover();
+}
+
+['dim-val-1', 'dim-val-2', 'dim-val-3'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commitDimPopover(); }
+    if (e.key === 'Escape') { e.preventDefault(); closeDimPopover(); }
+  });
+});
+
+function applyLanguage() {
+  document.getElementById('opt-tpl-flute').textContent = t('tplFlute');
+  document.getElementById('opt-tpl-clarinet').textContent = t('tplClarinet');
+  document.getElementById('opt-tpl-saxophone').textContent = t('tplSaxophone');
+  document.getElementById('opt-tpl-oboe').textContent = t('tplOboe');
+  document.getElementById('opt-tpl-bassoon').textContent = t('tplBassoon');
+
+  document.getElementById('btn-reset-preset').textContent = t('resetPreset');
+  document.getElementById('btn-undo').textContent = t('undo');
+  document.getElementById('btn-redo').textContent = t('redo');
+  document.getElementById('tool-select').textContent = t('select');
+  document.getElementById('tool-hole').textContent = t('hole');
+  document.getElementById('tool-row').textContent = t('row');
+  document.getElementById('tool-text').textContent = t('text');
+  document.getElementById('tool-divider').textContent = t('divider');
+  document.getElementById('tool-keyicon').textContent = t('keyicon');
+  document.getElementById('btn-auto-align').textContent = t('autoFit');
+  document.getElementById('btn-export-stl').textContent = t('exportSTL');
+  document.getElementById('btn-export-step').textContent = t('exportSTEP');
+  updateDimsButtonUI();
+
+  document.getElementById('lbl-panel-header').textContent = t('panelHeader');
+  document.getElementById('lbl-sec-board').textContent = t('secBoard');
+  document.getElementById('lbl-bw').textContent = t('bw');
+  document.getElementById('lbl-bh').textContent = t('bh');
+  document.getElementById('lbl-bt').textContent = t('bt');
+  document.getElementById('lbl-br').textContent = t('br');
+  document.getElementById('lbl-sec-text').textContent = t('secText');
+  document.getElementById('btn-th-05').textContent = t('th05');
+  document.getElementById('btn-th-10').textContent = t('th10');
+  document.getElementById('lbl-sec-tray').textContent = t('secTray');
+  document.getElementById('btn-tray-toggle').textContent = boardState.pockets.length > 0 ? t('removeTray') : t('addTray');
+  document.getElementById('btn-tray-select').textContent = t('editTray');
+  document.getElementById('btn-tray-add').textContent = t('addExtraTray');
+  document.getElementById('lbl-sec-rows').textContent = t('secRows');
+  document.getElementById('btn-minus-row').textContent = t('minusRow');
+  document.getElementById('btn-plus-row').textContent = t('plusRow');
+  document.getElementById('lbl-sec-dia').textContent = t('secDia');
+  document.getElementById('lbl-def-dia').textContent = t('defDia');
+  document.getElementById('lbl-sec-sel').textContent = t('secSel');
+  document.getElementById('no-selection').textContent = t('noSel');
+  document.getElementById('lbl-sx').textContent = t('sx');
+  document.getElementById('lbl-sy').textContent = t('sy');
+  document.getElementById('btn-add-hole-row').textContent = t('addHoleRow');
+  document.getElementById('btn-space-row').textContent = t('spaceRow');
+  document.getElementById('lbl-sdia').textContent = t('sdia');
+  document.getElementById('lbl-shdepth').textContent = t('shdepth');
+  document.getElementById('btn-full-depth').textContent = t('fullDepth');
+  document.getElementById('lbl-stext').textContent = t('stext');
+  document.getElementById('lbl-sfsize').textContent = t('sfsize');
+  document.getElementById('lbl-spw').textContent = t('spw');
+  document.getElementById('lbl-sph').textContent = t('sph');
+  document.getElementById('lbl-spdepth').textContent = t('spdepth');
+  document.getElementById('lbl-scenter').textContent = t('scenter');
+  document.getElementById('btn-center-tray').textContent = t('centerBtn');
+  document.getElementById('lbl-sdlen').textContent = t('sdlen');
+  document.getElementById('lbl-sdrot').textContent = t('sdrot');
+  document.getElementById('opt-dh').textContent = t('dh');
+  document.getElementById('opt-dv').textContent = t('dv');
+  document.getElementById('lbl-sktype').textContent = t('sktype');
+  document.getElementById('opt-kcup').textContent = t('kcup');
+  document.getElementById('opt-kring').textContent = t('kring');
+  document.getElementById('opt-ktrill').textContent = t('ktrill');
+  document.getElementById('lbl-skscale').textContent = t('skscale');
+  document.getElementById('btn-dup').textContent = t('dup');
+  document.getElementById('btn-del').textContent = t('del');
+  document.getElementById('toggle-sidebar').textContent = t('inspector');
+  document.getElementById('btn-view-top').textContent = t('topView');
+  document.getElementById('btn-view-iso').textContent = t('isoView');
+
+  boardState.labels.forEach(lbl => {
+    if (!lbl.customText) {
+      lbl.text = translateBoardText(lbl.baseText || lbl.text);
+    }
+  });
+
+  updateRowCountLabel();
+  updateSelectionUI();
+  setTool(currentTool);
+  rebuildBoard();
+}
+
+let boardState = {
+  width: 105, height: 175, thickness: 14, radius: 4, textHeight: 1.0,
+  holes: [], labels: [], pockets: [], dividers: [], keyIcons: []
+};
+let currentTool = 'select';
+let selectedItem = null;
+let isDraggingItem = false;
+let activeGuideX = null;
+let activeGuideY = null;
+
+let undoStack = [];
+let redoStack = [];
+const MAX_HISTORY = 50;
+
+function cloneSnapshot() {
+  return {
+    state: JSON.parse(JSON.stringify(boardState)),
+    selected: selectedItem ? { ...selectedItem } : null
+  };
+}
+
+function pushHistory() {
+  undoStack.push(cloneSnapshot());
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack = [];
+  updateUndoRedoUI();
+}
+
+function updateUndoRedoUI() {
+  document.getElementById('btn-undo').disabled = undoStack.length === 0;
+  document.getElementById('btn-redo').disabled = redoStack.length === 0;
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+  redoStack.push(cloneSnapshot());
+  const prev = undoStack.pop();
+  boardState = JSON.parse(JSON.stringify(prev.state));
+  selectedItem = prev.selected ? { ...prev.selected } : null;
+  clearAlignmentGuides();
+  syncBoardInputs();
+  updateSelectionUI();
+  rebuildBoard();
+  updateUndoRedoUI();
+}
+
+function redo() {
+  if (redoStack.length === 0) return;
+  undoStack.push(cloneSnapshot());
+  const next = redoStack.pop();
+  boardState = JSON.parse(JSON.stringify(next.state));
+  selectedItem = next.selected ? { ...next.selected } : null;
+  clearAlignmentGuides();
+  syncBoardInputs();
+  updateSelectionUI();
+  rebuildBoard();
+  updateUndoRedoUI();
+}
+
+function autoFitLayout() {
+  const W = boardState.width;
+  const H = boardState.height;
+  const marginX = 6.5;
+  const marginTop = 7.5;
+  const marginBottom = 7.5;
+
+  let trayTopEdge = -H / 2 + marginBottom;
+  if (boardState.pockets.length > 0) {
+    boardState.pockets.forEach((p, idx) => {
+      p.w = Math.min(p.w, Math.max(24, W - marginX * 2));
+      p.h = Math.min(p.h, Math.max(18, H * 0.36));
+      p.depth = Math.min(p.depth || 9, Math.max(2, boardState.thickness - 2.5));
+      if (idx === 0) {
+        p.y = -H / 2 + marginBottom + p.h / 2;
+      }
+      const maxX = Math.max(0, W / 2 - marginX - p.w / 2);
+      p.x = Math.max(-maxX, Math.min(maxX, p.x));
+      const maxY = Math.max(0, H / 2 - marginBottom - p.h / 2);
+      p.y = Math.max(-maxY, Math.min(maxY, p.y));
+      trayTopEdge = Math.max(trayTopEdge, p.y + p.h / 2 + 5.5);
+    });
+  }
+
+  const targetMaxY = H / 2 - marginTop;
+  const targetMinY = Math.min(targetMaxY - 12, trayTopEdge);
+  const availH = Math.max(14, targetMaxY - targetMinY);
+
+  const allYs = [
+    ...boardState.holes.map(h => h.y),
+    ...boardState.labels.map(l => l.y),
+    ...boardState.dividers.map(d => d.rot === 'v' ? d.y - d.len / 2 : d.y),
+    ...boardState.dividers.map(d => d.rot === 'v' ? d.y + d.len / 2 : d.y),
+    ...boardState.keyIcons.map(k => k.y)
+  ];
+
+  if (allYs.length > 0) {
+    const curMinY = Math.min(...allYs);
+    const curMaxY = Math.max(...allYs);
+    const curSpanY = Math.max(1, curMaxY - curMinY);
+
+    const needsReflowY = (curMinY < targetMinY - 0.5) || (curMaxY > targetMaxY + 0.5) || (curSpanY < availH * 0.72 && boardState.pockets.length === 0);
+    if (needsReflowY) {
+      const scaleY = availH / curSpanY;
+      const remapY = (y) => Math.round((targetMaxY - (curMaxY - y) * scaleY) * 2) / 2;
+
+      boardState.holes.forEach(h => { h.y = remapY(h.y); });
+      boardState.labels.forEach(l => { l.y = remapY(l.y); });
+      boardState.keyIcons.forEach(k => { k.y = remapY(k.y); });
+      boardState.dividers.forEach(d => {
+        d.y = remapY(d.y);
+        if (d.rot === 'v') {
+          d.len = Math.min(d.len * scaleY, availH);
+        }
+      });
+    }
+  }
+
+  const minX = -W / 2 + marginX;
+  const maxX = W / 2 - marginX;
+  boardState.holes.forEach(h => {
+    const r = h.dia / 2;
+    h.x = Math.round(Math.max(minX + r, Math.min(maxX - r, h.x)) * 2) / 2;
+    h.depth = Math.min(h.depth, boardState.thickness);
+  });
+  boardState.labels.forEach(l => {
+    const estW = Math.max(8, (l.text || '').length * l.size * 0.52);
+    l.x = Math.round(Math.max(minX, Math.min(maxX - estW, l.x)) * 2) / 2;
+  });
+  boardState.dividers.forEach(d => {
+    if (d.rot === 'h') {
+      d.len = Math.min(d.len, Math.max(12, W - marginX * 2));
+      const maxDx = Math.max(0, W / 2 - marginX - d.len / 2);
+      d.x = Math.max(-maxDx, Math.min(maxDx, d.x));
+    } else {
+      d.x = Math.max(minX, Math.min(maxX, d.x));
+    }
+  });
+  boardState.keyIcons.forEach(k => {
+    k.x = Math.max(minX + 6, Math.min(maxX - 6, k.x));
+  });
+}
+
+function runManualAutoAlign() {
+  pushHistory();
+  autoFitLayout();
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+const fbCanvas = document.getElementById('fallback-canvas');
+const fbCtx = fbCanvas.getContext('2d');
+let useFallback2D = false;
+
+function drawFallback2D() {
+  fbCanvas.style.display = 'block';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  fbCanvas.width = w * dpr;
+  fbCanvas.height = h * dpr;
+  fbCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  fbCtx.fillStyle = '#0c0f14';
+  fbCtx.fillRect(0, 0, w, h);
+
+  const scale = Math.min((w - 320) / Math.max(boardState.width, 80), (h - 170) / Math.max(boardState.height, 80), 2.4);
+  const cx = w * 0.58;
+  const cy = h * 0.52;
+  const bw = boardState.width * scale;
+  const bh = boardState.height * scale;
+
+  fbCtx.fillStyle = '#cbd5e1';
+  fbCtx.strokeStyle = '#f1f5f9';
+  fbCtx.lineWidth = 2;
+  fbCtx.beginPath();
+  if (fbCtx.roundRect) {
+    fbCtx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, Math.min(boardState.radius * scale, 16));
+  } else {
+    fbCtx.rect(cx - bw / 2, cy - bh / 2, bw, bh);
+  }
+  fbCtx.fill();
+  fbCtx.stroke();
+
+  boardState.pockets.forEach(p => {
+    fbCtx.fillStyle = '#94a3b8';
+    fbCtx.strokeStyle = '#475569';
+    fbCtx.lineWidth = 1.5;
+    fbCtx.fillRect(cx + (p.x - p.w / 2) * scale, cy - (p.y + p.h / 2) * scale, p.w * scale, p.h * scale);
+    fbCtx.strokeRect(cx + (p.x - p.w / 2) * scale, cy - (p.y + p.h / 2) * scale, p.w * scale, p.h * scale);
+  });
+
+  boardState.holes.forEach((hole, idx) => {
+    const hx = cx + hole.x * scale;
+    const hy = cy - hole.y * scale;
+    const hr = Math.max(2, (hole.dia / 2) * scale);
+    fbCtx.fillStyle = '#475569';
+    fbCtx.strokeStyle = '#1e293b';
+    fbCtx.lineWidth = 1.5;
+    fbCtx.beginPath();
+    fbCtx.arc(hx, hy, hr, 0, Math.PI * 2);
+    fbCtx.fill();
+    fbCtx.stroke();
+    if (selectedItem && selectedItem.type === 'hole' && selectedItem.index === idx) {
+      fbCtx.strokeStyle = '#f59e0b';
+      fbCtx.lineWidth = 2;
+      fbCtx.stroke();
+    }
+  });
+
+  boardState.labels.forEach(lbl => {
+    fbCtx.fillStyle = '#0f172a';
+    fbCtx.font = `bold ${Math.max(10, lbl.size * scale)}px -apple-system, sans-serif`;
+    fbCtx.fillText(lbl.text, cx + lbl.x * scale, cy - lbl.y * scale + 3);
+  });
+}
+
+let scene, camera, renderer, controls, boardGroup, dimGroup, guideGroup;
+let interactables = [];
+let dimClickables = [];
+
+function initThreeIfAvailable() {
+  if (typeof THREE === 'undefined' || window.__threeFailed) {
+    useFallback2D = true;
+    return;
+  }
+  try {
+    const container = document.getElementById('canvas-container');
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0c0f14);
+
+    camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 1, 2000);
+    camera.position.set(0, -145, 220);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    if (typeof THREE.OrbitControls !== 'undefined') {
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+    }
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.72);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    keyLight.position.set(85, -110, 220);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    rimLight.position.set(-90, 120, 140);
+    scene.add(rimLight);
+
+    const gridHelper = new THREE.GridHelper(360, 36, 0x334155, 0x1e293b);
+    gridHelper.rotation.x = Math.PI / 2;
+    scene.add(gridHelper);
+
+    boardGroup = new THREE.Group();
+    scene.add(boardGroup);
+
+    dimGroup = new THREE.Group();
+    scene.add(dimGroup);
+
+    guideGroup = new THREE.Group();
+    scene.add(guideGroup);
+
+    setupPointerEvents();
+  } catch (err) {
+    useFallback2D = true;
+  }
+}
+
+function clearAlignmentGuides() {
+  activeGuideX = null;
+  activeGuideY = null;
+  if (guideGroup) {
+    while (guideGroup.children.length > 0) {
+      guideGroup.remove(guideGroup.children[0]);
+    }
+  }
+}
+
+function showAlignmentGuides(alignedX, alignedY) {
+  activeGuideX = (alignedX !== null && alignedX !== undefined) ? alignedX : null;
+  activeGuideY = (alignedY !== null && alignedY !== undefined) ? alignedY : null;
+  if (!guideGroup) return;
+  while (guideGroup.children.length > 0) {
+    guideGroup.remove(guideGroup.children[0]);
+  }
+  const zGuide = boardState.thickness + boardState.textHeight + 0.8;
+  if (activeGuideX !== null) {
+    const ptsX = [
+      new THREE.Vector3(activeGuideX, -boardState.height * 0.65, zGuide),
+      new THREE.Vector3(activeGuideX, boardState.height * 0.65, zGuide)
+    ];
+    guideGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ptsX), new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
+  }
+  if (activeGuideY !== null) {
+    const ptsY = [
+      new THREE.Vector3(-boardState.width * 0.65, activeGuideY, zGuide),
+      new THREE.Vector3(boardState.width * 0.65, activeGuideY, zGuide)
+    ];
+    guideGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ptsY), new THREE.LineBasicMaterial({ color: 0xfbbf24 })));
+  }
+}
+
+function computeSnappedCoords(rawX, rawY, skipType, skipIndex) {
+  const snapThreshold = 0.75;
+  let bestX = Math.round(rawX * 2) / 2;
+  let bestY = Math.round(rawY * 2) / 2;
+  let guideX = null;
+  let guideY = null;
+
+  const candidateXs = [0];
+  const candidateYs = [0];
+
+  boardState.holes.forEach((h, i) => { if (!(skipType === 'hole' && skipIndex === i)) { candidateXs.push(h.x); candidateYs.push(h.y); } });
+  boardState.labels.forEach((l, i) => { if (!(skipType === 'label' && skipIndex === i)) { candidateXs.push(l.x); candidateYs.push(l.y); } });
+  boardState.pockets.forEach((p, i) => { if (!(skipType === 'pocket' && skipIndex === i)) { candidateXs.push(p.x); candidateYs.push(p.y); } });
+  boardState.dividers.forEach((d, i) => { if (!(skipType === 'divider' && skipIndex === i)) { candidateXs.push(d.x); candidateYs.push(d.y); } });
+  boardState.keyIcons.forEach((k, i) => { if (!(skipType === 'keyicon' && skipIndex === i)) { candidateXs.push(k.x); candidateYs.push(k.y); } });
+
+  let minDx = snapThreshold;
+  for (const cx of candidateXs) {
+    const d = Math.abs(rawX - cx);
+    if (d <= minDx) { minDx = d; bestX = cx; guideX = cx; }
+  }
+  let minDy = snapThreshold;
+  for (const cy of candidateYs) {
+    const d = Math.abs(rawY - cy);
+    if (d <= minDy) { minDy = d; bestY = cy; guideY = cy; }
+  }
+  return { x: bestX, y: bestY, guideX, guideY };
+}
+
+function createTextMesh(text, fontSizeMm, isSelected, heightMm) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const scale = 24;
+  ctx.font = `bold ${Math.round(fontSizeMm * scale)}px -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans", sans-serif`;
+  const metrics = ctx.measureText(text || ' ');
+  const w = Math.max(20, Math.ceil(metrics.width + 12));
+  const h = Math.max(20, Math.ceil(fontSizeMm * scale * 1.35));
+  canvas.width = w; canvas.height = h;
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = `bold ${Math.round(fontSizeMm * scale)}px -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans", sans-serif`;
+  ctx.fillStyle = isSelected ? '#f59e0b' : '#0f172a';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(text, 4, h / 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  const topMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.15, roughness: 0.45 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: isSelected ? 0xf59e0b : 0x0f172a, roughness: 0.45 });
+  return new THREE.Mesh(new THREE.BoxGeometry(w / scale, h / scale, heightMm), [sideMat, sideMat, sideMat, sideMat, topMat, sideMat]);
+}
+
+function createDimensionTagSprite(text, colorHex, dimFieldType) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, monospace';
+  const metrics = ctx.measureText(text);
+  const w = Math.ceil(metrics.width + 28);
+  const h = 48;
+  canvas.width = w; canvas.height = h;
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = colorHex || '#38bdf8';
+  ctx.lineWidth = 3;
+  if (ctx.roundRect) {
+    ctx.roundRect(2, 2, w - 4, h - 4, 10);
+  } else {
+    ctx.rect(2, 2, w - 4, h - 4);
+  }
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, w / 2, h / 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(w * 0.18, h * 0.18, 1);
+  sprite.userData = { dimField: dimFieldType };
+  return sprite;
+}
+
+function createKeyIconMesh(type, scale, isSelected, heightMm) {
+  const grp = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: isSelected ? 0xf59e0b : 0x0f172a, roughness: 0.45 });
+  grp.add(new THREE.Mesh(new THREE.BoxGeometry(14 * scale, 1.4 * scale, heightMm), mat));
+  if (type === 'cup') {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(3.2 * scale, 3.2 * scale, heightMm, 20), mat);
+    cup.rotation.x = Math.PI / 2; cup.position.set(2 * scale, 3.6 * scale, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4 * scale, 3.5 * scale, heightMm), mat);
+    arm.position.set(2 * scale, 1.8 * scale, 0);
+    grp.add(cup, arm);
+  } else if (type === 'ring') {
+    const ringShape = new THREE.Shape();
+    ringShape.absarc(0, 0, 3.4 * scale, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, 1.8 * scale, 0, Math.PI * 2, true);
+    ringShape.holes.push(hole);
+    const rGeo = new THREE.ExtrudeGeometry(ringShape, { depth: heightMm, bevelEnabled: false });
+    rGeo.translate(2 * scale, 3.8 * scale, -heightMm / 2);
+    grp.add(new THREE.Mesh(rGeo, mat));
+  } else {
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(5.5 * scale, 2.4 * scale, heightMm), mat);
+    paddle.position.set(-5.5 * scale, 2.2 * scale, 0);
+    grp.add(paddle);
+  }
+  return grp;
+}
+
+function makeRoundedRectShape(hw, hh, r) {
+  const s = new THREE.Shape();
+  const rad = Math.min(r, hw * 0.45, hh * 0.45);
+  if (rad > 0.05) {
+    s.moveTo(-hw + rad, -hh); s.lineTo(hw - rad, -hh);
+    s.quadraticCurveTo(hw, -hh, hw, -hh + rad); s.lineTo(hw, hh - rad);
+    s.quadraticCurveTo(hw, hh, hw - rad, hh); s.lineTo(-hw + rad, hh);
+    s.quadraticCurveTo(-hw, hh, -hw, hh - rad); s.lineTo(-hw, -hh + rad);
+    s.quadraticCurveTo(-hw, -hh, -hw + rad, -hh);
+  } else {
+    s.moveTo(-hw, -hh); s.lineTo(hw, -hh); s.lineTo(hw, hh); s.lineTo(-hw, hh); s.closePath();
+  }
+  return s;
+}
+
+function rebuildBoard() {
+  if (useFallback2D || !boardGroup) {
+    updateTrayButtonUI();
+    updateRowCountLabel();
+    drawFallback2D();
+    return;
+  }
+
+  while (boardGroup.children.length > 0) {
+    boardGroup.remove(boardGroup.children[0]);
+  }
+  while (dimGroup && dimGroup.children.length > 0) {
+    dimGroup.remove(dimGroup.children[0]);
+  }
+  interactables = [];
+  dimClickables = [];
+
+  const { width: W, height: H, thickness: T, radius: R } = boardState;
+  const hw = W / 2, hh = H / 2;
+
+  const boardMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.46, metalness: 0.04 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55 });
+  const boreWallMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.58, side: THREE.BackSide });
+  const boreFloorMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+  const trayFloorMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.60 });
+  const rimHighlightMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+  const selMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true });
+
+  const maxCavityDepth = Math.min(T - 2.0, Math.max(
+    boardState.pockets.length > 0 ? Math.max(...boardState.pockets.map(p => p.depth || 9)) : 0,
+    boardState.holes.length > 0 ? Math.min(T - 2.0, Math.max(...boardState.holes.map(h => Math.min(h.depth || 10, T - 2.0)))) : 9
+  ));
+  const cavityDepth = Math.max(4.0, maxCavityDepth);
+  const baseFloorZ = Math.max(2.0, T - cavityDepth);
+
+  const baseShape = makeRoundedRectShape(hw, hh, R);
+  boardGroup.add(new THREE.Mesh(new THREE.ExtrudeGeometry(baseShape, { depth: baseFloorZ, bevelEnabled: false, curveSegments: 16 }), floorMat));
+
+  const topShape = makeRoundedRectShape(hw, hh, R);
+  boardState.holes.forEach(h => {
+    const rad = Math.max(0.4, h.dia / 2);
+    if (Math.abs(h.x) + rad < hw - 0.5 && Math.abs(h.y) + rad < hh - 0.5) {
+      const holePath = new THREE.Path();
+      holePath.absarc(h.x, h.y, rad, 0, Math.PI * 2, true);
+      topShape.holes.push(holePath);
+    }
+  });
+  boardState.pockets.forEach(p => {
+    const px1 = Math.max(-hw + 1.5, p.x - p.w / 2);
+    const px2 = Math.min(hw - 1.5, p.x + p.w / 2);
+    const py1 = Math.max(-hh + 1.5, p.y - p.h / 2);
+    const py2 = Math.min(hh - 1.5, p.y + p.h / 2);
+    if (px2 - px1 > 4 && py2 - py1 > 4) {
+      const trayPath = new THREE.Path();
+      trayPath.moveTo(px1, py1); trayPath.lineTo(px1, py2); trayPath.lineTo(px2, py2); trayPath.lineTo(px2, py1);
+      trayPath.closePath();
+      topShape.holes.push(trayPath);
+    }
+  });
+
+  const topBodyGeo = new THREE.ExtrudeGeometry(topShape, { depth: cavityDepth, bevelEnabled: false, curveSegments: 18 });
+  const topBodyMesh = new THREE.Mesh(topBodyGeo, boardMat);
+  topBodyMesh.position.z = baseFloorZ;
+  boardGroup.add(topBodyMesh);
+
+  const topZ = T;
+
+  boardState.holes.forEach((h, idx) => {
+    const isSel = selectedItem && selectedItem.type === 'hole' && selectedItem.index === idx;
+    const rad = Math.max(0.4, h.dia / 2);
+    const hDepth = Math.min(h.depth || 10, T);
+
+    const rimMesh = new THREE.Mesh(new THREE.RingGeometry(rad, rad + 0.35, 24), rimHighlightMat);
+    rimMesh.position.set(h.x, h.y, topZ + 0.02);
+    boardGroup.add(rimMesh);
+
+    const wallH = Math.min(hDepth, cavityDepth);
+    const wallGeo = new THREE.CylinderGeometry(rad, rad, wallH, 24, 1, true);
+    wallGeo.rotateX(Math.PI / 2);
+    const wallMesh = new THREE.Mesh(wallGeo, boreWallMat);
+    wallMesh.position.set(h.x, h.y, topZ - wallH / 2);
+    boardGroup.add(wallMesh);
+
+    const floorZPos = Math.max(0.15, topZ - hDepth);
+    const floorDisk = new THREE.Mesh(
+      new THREE.CircleGeometry(rad, 24),
+      hDepth >= T - 0.2 ? new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 }) : boreFloorMat
+    );
+    floorDisk.position.set(h.x, h.y, floorZPos);
+    boardGroup.add(floorDisk);
+
+    const hitGeo = new THREE.CylinderGeometry(Math.max(1.4, rad + 1.0), Math.max(1.4, rad + 1.0), T + 1.2, 18);
+    hitGeo.rotateX(Math.PI / 2);
+    const hitMesh = new THREE.Mesh(hitGeo, isSel ? selMat : new THREE.MeshBasicMaterial({ visible: false }));
+    hitMesh.position.set(h.x, h.y, T / 2 + 0.2);
+    hitMesh.userData = { type: 'hole', index: idx };
+    boardGroup.add(hitMesh);
+    interactables.push(hitMesh);
+  });
+
+  boardState.pockets.forEach((p, idx) => {
+    const isSel = selectedItem && selectedItem.type === 'pocket' && selectedItem.index === idx;
+    const pDepth = Math.min(p.depth || 9, cavityDepth);
+    const trayZ = topZ - pDepth;
+
+    const floorPlate = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, 0.4), trayFloorMat);
+    floorPlate.position.set(p.x, p.y, trayZ + 0.2);
+    boardGroup.add(floorPlate);
+
+    const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, T + 0.6), isSel ? selMat : new THREE.MeshBasicMaterial({ visible: false }));
+    hitMesh.position.set(p.x, p.y, T / 2 + 0.2);
+    hitMesh.userData = { type: 'pocket', index: idx };
+    boardGroup.add(hitMesh);
+    interactables.push(hitMesh);
+  });
+
+  boardState.labels.forEach((lbl, idx) => {
+    const isSel = selectedItem && selectedItem.type === 'label' && selectedItem.index === idx;
+    const mesh = createTextMesh(lbl.text, lbl.size, isSel, boardState.textHeight);
+    mesh.position.set(lbl.x + mesh.geometry.parameters.width / 2, lbl.y, topZ + boardState.textHeight / 2);
+    mesh.userData = { type: 'label', index: idx };
+    boardGroup.add(mesh);
+    interactables.push(mesh);
+  });
+
+  boardState.dividers.forEach((d, idx) => {
+    const isSel = selectedItem && selectedItem.type === 'divider' && selectedItem.index === idx;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(d.rot === 'v' ? 1.4 : d.len, d.rot === 'v' ? d.len : 1.4, boardState.textHeight),
+      new THREE.MeshStandardMaterial({ color: isSel ? 0xf59e0b : 0x0f172a, roughness: 0.45 })
+    );
+    mesh.position.set(d.x, d.y, topZ + boardState.textHeight / 2);
+    mesh.userData = { type: 'divider', index: idx };
+    boardGroup.add(mesh);
+    interactables.push(mesh);
+  });
+
+  boardState.keyIcons.forEach((k, idx) => {
+    const isSel = selectedItem && selectedItem.type === 'keyicon' && selectedItem.index === idx;
+    const grp = createKeyIconMesh(k.type, k.scale || 1.0, isSel, boardState.textHeight);
+    grp.position.set(k.x, k.y, topZ + boardState.textHeight / 2);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(16 * (k.scale || 1), 10 * (k.scale || 1), boardState.textHeight + 1), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.userData = { type: 'keyicon', index: idx };
+    grp.add(hit);
+    boardGroup.add(grp);
+    interactables.push(hit);
+  });
+
+  if (showDimensions && dimGroup) {
+    const dimLineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+    const zDim = 0.6;
+    const offset = 8;
+
+    const yDim = -hh - offset;
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-hw, -hh - 1.5, zDim), new THREE.Vector3(-hw, yDim - 2, zDim)
+    ]), dimLineMat));
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(hw, -hh - 1.5, zDim), new THREE.Vector3(hw, yDim - 2, zDim)
+    ]), dimLineMat));
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-hw, yDim, zDim), new THREE.Vector3(hw, yDim, zDim)
+    ]), dimLineMat));
+    const widthSprite = createDimensionTagSprite(`X: ${W} mm`, '#38bdf8', 'width');
+    widthSprite.position.set(0, yDim - 4.5, zDim + 1);
+    dimGroup.add(widthSprite);
+    dimClickables.push(widthSprite);
+
+    const xDim = hw + offset;
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(hw + 1.5, -hh, zDim), new THREE.Vector3(xDim + 2, -hh, zDim)
+    ]), dimLineMat));
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(hw + 1.5, hh, zDim), new THREE.Vector3(xDim + 2, hh, zDim)
+    ]), dimLineMat));
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(xDim, -hh, zDim), new THREE.Vector3(xDim, hh, zDim)
+    ]), dimLineMat));
+    const heightSprite = createDimensionTagSprite(`Y: ${H} mm`, '#38bdf8', 'height');
+    heightSprite.position.set(xDim + 14, 0, zDim + 1);
+    dimGroup.add(heightSprite);
+    dimClickables.push(heightSprite);
+
+    const thickLineMat = new THREE.LineBasicMaterial({ color: 0x10b981 });
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(hw + 3, hh, 0), new THREE.Vector3(hw + 3, hh, T)
+    ]), thickLineMat));
+    const thickSprite = createDimensionTagSprite(`Z: ${T} mm`, '#10b981', 'thickness');
+    thickSprite.position.set(hw + 16, hh + 4, T / 2);
+    dimGroup.add(thickSprite);
+    dimClickables.push(thickSprite);
+
+    if (boardState.pockets.length > 0) {
+      const p = boardState.pockets[0];
+      const traySprite = createDimensionTagSprite(`Tray: ${p.w}×${p.h}×${p.depth} mm`, '#fbbf24', 'tray');
+      traySprite.position.set(p.x, p.y, topZ + 2.5);
+      dimGroup.add(traySprite);
+      dimClickables.push(traySprite);
+    }
+  }
+
+  updateTrayButtonUI();
+  updateRowCountLabel();
+  updateImperialReadout();
+}
+
+function updateImperialReadout() {
+  const el = document.getElementById('imperial-readout');
+  if (el) {
+    el.textContent = `${(boardState.width / 25.4).toFixed(2)} × ${(boardState.height / 25.4).toFixed(2)} in`;
+  }
+}
+
+function makePresetLabel(x, y, baseText, size) {
+  return {
+    x, y,
+    baseText,
+    text: translateBoardText(baseText),
+    size,
+    customText: false
+  };
+}
+
+function loadTemplate(name, recordUndo) {
+  if (recordUndo) pushHistory();
+  selectedItem = null;
+  closeDimPopover();
+  clearAlignmentGuides();
+  updateSelectionUI();
+  boardState.thickness = 14; boardState.radius = 4; boardState.textHeight = 1.0;
+  boardState.dividers = []; boardState.keyIcons = []; boardState.pockets = [];
+  boardState.holes = []; boardState.labels = [];
+
+  if (name === 'flute') {
+    boardState.width = 105; boardState.height = 175;
+    boardState.pockets = [{ x: 0, y: -52, w: 82, h: 42, depth: 9 }];
+    const rows = [
+      { label: 'C', y: 66, holes: [-38] }, { label: 'B/Bb Lever', y: 51, holes: [-38] },
+      { label: 'Offset G', y: 36, holes: [-38] }, { label: 'G#', y: 21, holes: [-38] },
+      { label: 'RH Stack', y: 6, holes: [-38] }, { label: 'Trill Key', y: -9, holes: [-38, -26] },
+      { label: 'Foot Joint', y: -24, holes: [-38] }
+    ];
+    rows.forEach(r => {
+      r.holes.forEach(hx => boardState.holes.push({ x: hx, y: r.y, dia: 3.0, depth: 11 }));
+      boardState.labels.push(makePresetLabel(r.holes[r.holes.length - 1] + 9, r.y, r.label, 6.0));
+    });
+  } else if (name === 'clarinet') {
+    boardState.width = 155; boardState.height = 175;
+    boardState.labels = [
+      makePresetLabel(-34, 72, 'CLARINET', 8.5),
+      makePresetLabel(-68, 57, 'TOP', 5.8),
+      makePresetLabel(25, 57, 'BOTTOM', 5.8)
+    ];
+    boardState.dividers = [{ x: 0, y: 65, len: 146, rot: 'h' }, { x: 0, y: -8, len: 146, rot: 'v' }];
+    ['Thumb', 'Register', 'Bb Trill', 'Trill', 'G# Top', 'A', 'A Ring', 'B Ring', 'G# Bottom', 'Side Bb'].forEach((k, i) => {
+      const y = 42 - i * 12.0;
+      boardState.labels.push(makePresetLabel(-68, y, k, 4.6));
+      boardState.holes.push({ x: -10, y, dia: 2.8, depth: 11 });
+    });
+    ['C#', 'B', 'Eb', 'C', 'B', 'C#', 'C', 'F Ring', 'F#', 'Bb Full'].forEach((k, i) => {
+      const y = 42 - i * 12.0;
+      boardState.holes.push({ x: 8, y, dia: 2.8, depth: 11 });
+      boardState.labels.push(makePresetLabel(40, y, k, 4.6));
+    });
+  } else if (name === 'saxophone') {
+    boardState.width = 125; boardState.height = 195;
+    boardState.pockets = [{ x: 24, y: -62, w: 62, h: 48, depth: 9 }];
+    const leftCol = [
+      ['Neck', 1, 3.2], ['Lyre', 1, 3.2], ['Socket', 1, 3.2], ['D', 1, 2.4], ['Eb', 1, 2.4], ['F', 2, 2.4],
+      ['F Lever', 2, 2.4], ['F Rocker', 1, 2.4], ['High F#', 2, 2.4], ['E', 2, 2.4], ['Side C', 3, 2.4],
+      ['Side Bb', 3, 2.4], ['Fork F#', 2, 2.4], ['High F# Lever', 2, 2.4], ['G#', 3, 2.4], ['C#', 3, 2.4],
+      ['B', 3, 2.4], ['Bb', 3, 2.4], ['Eb', 2, 2.4], ['C', 2, 2.4]
+    ];
+    leftCol.forEach(([txt, count, dia], i) => {
+      const y = 82 - i * 8.8;
+      for (let c = 0; c < count; c++) boardState.holes.push({ x: -53 + c * 6.5, y, dia, depth: 11 });
+      boardState.labels.push(makePresetLabel(-53 + count * 6.5 + 3, y, txt, 4.6));
+    });
+    boardState.labels.push(makePresetLabel(10, 81, 'Octave', 5.5));
+    for (let c = 0; c < 4; c++) boardState.holes.push({ x: 12 + c * 7, y: 72, dia: 2.6, depth: 11 });
+    boardState.labels.push(makePresetLabel(2, 61, 'Upper Stack', 5.5));
+    for (let c = 0; c < 5; c++) boardState.holes.push({ x: 10 + c * 7.5, y: 52, dia: 2.8, depth: 11 });
+    boardState.holes.push({ x: 14, y: 42, dia: 2.6, depth: 11 }, { x: 22, y: 42, dia: 2.6, depth: 11 });
+    boardState.labels.push(makePresetLabel(28, 42, 'bis', 5.2));
+    boardState.holes.push({ x: 14, y: 32, dia: 2.6, depth: 11 }, { x: 22, y: 32, dia: 2.6, depth: 11 });
+    boardState.labels.push(makePresetLabel(28, 32, 'G', 5.2));
+    boardState.labels.push(makePresetLabel(2, 21, 'Lower Stack', 5.5));
+    for (let c = 0; c < 5; c++) boardState.holes.push({ x: 10 + c * 7.5, y: 12, dia: 2.8, depth: 11 });
+    for (let c = 0; c < 4; c++) boardState.holes.push({ x: 14 + c * 7.5, y: 4, dia: 2.8, depth: 11 });
+    boardState.labels.push(makePresetLabel(12, -8, 'Low A', 5.5));
+    [['Thumb', -18], ['Lever', -27], ['Key', -36]].forEach(([lbl, y]) => {
+      boardState.holes.push({ x: 12, y, dia: 2.6, depth: 11 }, { x: 20, y, dia: 2.6, depth: 11 });
+      boardState.labels.push(makePresetLabel(26, y, lbl, 4.8));
+    });
+  } else if (name === 'oboe') {
+    boardState.width = 120; boardState.height = 190;
+    boardState.labels = [
+      makePresetLabel(-52, 80, 'OBOE', 8.5),
+      makePresetLabel(24, 80, 'TOP', 6.5),
+      makePresetLabel(10, 2, 'BOTTOM', 6.5)
+    ];
+    boardState.dividers = [{ x: 0, y: 8, len: 108, rot: 'h' }];
+    [
+      ['1st Octave', 72, [5, 13]], ['D Trill', 62, [5, 13]], ['C# Trill', 53, [5, 13]],
+      ['B Key', 42, [-24, -16]], ['C Vent', 34, [-24, -16]], ['A Key', 26, [-24, -16]],
+      ['Bb Vent', 18, [-24, -16]], ['G Key', 13, [-24, -16]]
+    ].forEach(([txt, y, xs]) => {
+      boardState.labels.push(makePresetLabel(-10, y, txt, 4.2));
+      xs.forEach(hx => boardState.holes.push({ x: hx, y, dia: 2.6, depth: 11 }));
+    });
+    [
+      ['F Key', -12, [-42, -34, -26]], ['F# Key', -22, [-24, -16]], ['E Key', -32, [-24, -16]],
+      ['D Key', -42, [-24, -16]], ['C Key', -54, [-24, -16, -8]], ['Low C', -66, [12, 20, 28]],
+      ['Low B', -78, [12, 20, 28]]
+    ].forEach(([txt, y, xs]) => {
+      boardState.labels.push(makePresetLabel(-50, y, txt, 4.2));
+      xs.forEach(hx => boardState.holes.push({ x: hx, y, dia: 2.6, depth: 11 }));
+    });
+  } else if (name === 'bassoon') {
+    boardState.width = 180; boardState.height = 175;
+    boardState.labels = [
+      makePresetLabel(-34, 72, 'Bassoon', 9.5),
+      makePresetLabel(-78, 71, 'Bell', 5.5),
+      makePresetLabel(-78, 61, 'Bb K', 4.8),
+      makePresetLabel(35, 71, 'Push Rods', 5.5)
+    ];
+    boardState.holes.push({ x: -48, y: 61, dia: 3.0, depth: 11 });
+    ['Bb', 'G', 'F#/F', 'Ab'].forEach((pr, i) => {
+      boardState.labels.push(makePresetLabel(8 + i * 20, 61, pr, 4.4));
+      boardState.holes.push({ x: 18 + i * 20, y: 61, dia: 2.8, depth: 11 });
+    });
+    boardState.labels.push(makePresetLabel(-78, 48, 'Bass', 5.5));
+    ['B K', 'Bb-B L', 'C# K', 'Eb K', 'C# L', 'C K', 'D K', 'D L'].forEach((k, i) => {
+      const y = 38 - i * 9.5;
+      boardState.labels.push(makePresetLabel(-78, y, k, 4.5));
+      boardState.holes.push({ x: -42, y, dia: 2.8, depth: 11 }, { x: -32, y, dia: 2.8, depth: 11 });
+    });
+    boardState.labels.push(makePresetLabel(-20, 48, 'Front Boot', 5.5));
+    ['C# T', 'G Ring', 'Bb L', 'G L', 'F# K', 'F K', 'F L', 'Ab K'].forEach((k, i) => {
+      const y = 38 - i * 9.5;
+      boardState.labels.push(makePresetLabel(-20, y, k, 4.5));
+      boardState.holes.push({ x: 14, y, dia: 2.8, depth: 11 }, { x: 24, y, dia: 2.8, depth: 11 });
+    });
+    boardState.labels.push(makePresetLabel(36, 48, 'Back Boot', 5.5));
+    ['Pancake', 'Bb K', 'Bb L', 'F# R', 'F# K', 'Ab K', 'G K', 'Ab R'].forEach((k, i) => {
+      const y = 38 - i * 9.5;
+      boardState.labels.push(makePresetLabel(36, y, k, 4.5));
+      boardState.holes.push({ x: 72, y, dia: 2.8, depth: 11 }, { x: 82, y, dia: 2.8, depth: 11 });
+    });
+    boardState.labels.push(makePresetLabel(-16, -40, 'Tenor Joint', 5.5));
+    ['Whisper', 'WKBL', 'WKTL'].forEach((k, i) => {
+      const y = -50 - i * 9.5;
+      boardState.labels.push(makePresetLabel(-78, y, k, 4.5));
+      boardState.holes.push({ x: -42, y, dia: 2.8, depth: 11 }, { x: -32, y, dia: 2.8, depth: 11 });
+    });
+    ['D', 'A-B', 'Eb'].forEach((k, i) => {
+      const y = -50 - i * 9.5;
+      boardState.labels.push(makePresetLabel(-20, y, k, 4.5));
+      boardState.holes.push({ x: 14, y, dia: 2.8, depth: 11 }, { x: 24, y, dia: 2.8, depth: 11 });
+    });
+    ['C', 'C# K', 'E'].forEach((k, i) => {
+      const y = -50 - i * 9.5;
+      boardState.labels.push(makePresetLabel(36, y, k, 4.5));
+      boardState.holes.push({ x: 72, y, dia: 2.8, depth: 11 }, { x: 82, y, dia: 2.8, depth: 11 });
+    });
+  }
+
+  syncBoardInputs();
+  rebuildBoard();
+}
+
+function resetToPreset() {
+  loadTemplate(document.getElementById('template-select').value, true);
+}
+
+function syncBoardInputs() {
+  document.getElementById('board-w').value = boardState.width;
+  document.getElementById('board-h').value = boardState.height;
+  document.getElementById('board-t').value = boardState.thickness;
+  document.getElementById('board-r').value = boardState.radius;
+  updateTextHeightButtons();
+  updateTrayButtonUI();
+  updateRowCountLabel();
+  updateImperialReadout();
+}
+
+function setTextHeight(mm) {
+  pushHistory();
+  boardState.textHeight = mm;
+  updateTextHeightButtons();
+  rebuildBoard();
+}
+
+function updateTextHeightButtons() {
+  document.getElementById('btn-th-05').classList.toggle('active-preset', Math.abs(boardState.textHeight - 0.5) < 0.05);
+  document.getElementById('btn-th-10').classList.toggle('active-preset', Math.abs(boardState.textHeight - 1.0) < 0.05);
+}
+
+function toggleTray() {
+  pushHistory();
+  if (boardState.pockets.length > 0) {
+    boardState.pockets = [];
+    if (selectedItem && selectedItem.type === 'pocket') { selectedItem = null; }
+  } else {
+    const trayH = Math.min(40, Math.round(boardState.height * 0.24));
+    const trayW = Math.min(84, Math.round(boardState.width - 18));
+    boardState.pockets.push({
+      x: 0,
+      y: -boardState.height / 2 + 7.5 + trayH / 2,
+      w: trayW,
+      h: trayH,
+      depth: Math.max(4, boardState.thickness - 3)
+    });
+    selectedItem = { type: 'pocket', index: 0 };
+  }
+  autoFitLayout();
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+function addExtraTray() {
+  pushHistory();
+  const trayH = Math.min(34, Math.round(boardState.height * 0.20));
+  const trayW = Math.min(60, Math.round(boardState.width * 0.45));
+  const offset = boardState.pockets.length * 14;
+  boardState.pockets.push({
+    x: Math.min(boardState.width / 2 - trayW / 2 - 6, offset),
+    y: -boardState.height / 2 + 7.5 + trayH / 2,
+    w: trayW,
+    h: trayH,
+    depth: Math.max(4, boardState.thickness - 3)
+  });
+  selectedItem = { type: 'pocket', index: boardState.pockets.length - 1 };
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+function selectFirstTray() {
+  if (boardState.pockets.length === 0) { toggleTray(); return; }
+  selectedItem = { type: 'pocket', index: 0 };
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+function centerSelectedTrayX() {
+  if (!selectedItem || selectedItem.type !== 'pocket') return;
+  pushHistory();
+  boardState.pockets[selectedItem.index].x = 0;
+  autoFitLayout();
+  showAlignmentGuides(0, boardState.pockets[selectedItem.index].y);
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+function updateTrayButtonUI() {
+  document.getElementById('btn-tray-toggle').textContent = boardState.pockets.length > 0 ? t('removeTray') : t('addTray');
+}
+
+function getUniqueRowYs() {
+  return [...new Set(boardState.holes.map(h => Math.round(h.y * 10) / 10))].sort((a, b) => b - a);
+}
+
+function updateRowCountLabel() {
+  document.getElementById('row-count-label').textContent = `${t('rowsPrefix')}${getUniqueRowYs().length}`;
+}
+
+function adjustHoleRows(delta) {
+  const defDia = Math.max(0.6, parseFloat(document.getElementById('default-dia').value) || 3.0);
+  const rows = getUniqueRowYs();
+  if (delta > 0) {
+    pushHistory();
+    const newY = rows.length > 0 ? rows[rows.length - 1] - 11 : 20;
+    const prevRowHoles = rows.length > 0 ? boardState.holes.filter(h => Math.abs(h.y - rows[rows.length - 1]) < 0.6) : [];
+    const alignedX = prevRowHoles.length > 0 ? prevRowHoles[0].x : (-boardState.width / 2 + 16);
+    const idx = boardState.holes.length + 1;
+    boardState.holes.push({ x: alignedX, y: newY, dia: defDia, depth: boardState.thickness - 3 });
+    boardState.labels.push({ x: alignedX + 9, y: newY, baseText: `Key ${idx}`, text: `${translateBoardText('Key')} ${idx}`, size: 5.2, customText: false });
+    selectedItem = { type: 'hole', index: boardState.holes.length - 1 };
+    autoFitLayout();
+    showAlignmentGuides(boardState.holes[selectedItem.index].x, boardState.holes[selectedItem.index].y);
+    updateSelectionUI();
+  } else if (delta < 0 && rows.length > 0) {
+    pushHistory();
+    const bottomY = rows[rows.length - 1];
+    boardState.holes = boardState.holes.filter(h => Math.abs(h.y - bottomY) > 0.6);
+    boardState.labels = boardState.labels.filter(l => Math.abs(l.y - bottomY) > 0.6);
+    selectedItem = null;
+    clearAlignmentGuides();
+    autoFitLayout();
+    updateSelectionUI();
+  }
+  rebuildBoard();
+}
+
+function addHoleToSelectedRow() {
+  if (!selectedItem || selectedItem.type !== 'hole') return;
+  pushHistory();
+  const sourceHole = boardState.holes[selectedItem.index];
+  const sameRowHoles = boardState.holes.filter(h => Math.abs(h.y - sourceHole.y) < 0.6);
+  const rightmostX = Math.max(...sameRowHoles.map(h => h.x));
+  const newX = Math.round((rightmostX + Math.max(6.5, sourceHole.dia + 4.5)) * 2) / 2;
+  boardState.holes.push({ x: newX, y: sourceHole.y, dia: sourceHole.dia, depth: sourceHole.depth });
+  selectedItem = { type: 'hole', index: boardState.holes.length - 1 };
+  autoFitLayout();
+  showAlignmentGuides(boardState.holes[selectedItem.index].x, boardState.holes[selectedItem.index].y);
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+function spaceSelectedRowEvenly() {
+  if (!selectedItem || selectedItem.type !== 'hole') return;
+  const sourceHole = boardState.holes[selectedItem.index];
+  const sameRowHoles = boardState.holes
+    .filter(h => Math.abs(h.y - sourceHole.y) < 0.6)
+    .sort((a, b) => a.x - b.x);
+  if (sameRowHoles.length < 2) return;
+  pushHistory();
+  const startX = sameRowHoles[0].x;
+  const step = Math.max(6.5, sourceHole.dia + 3.5);
+  sameRowHoles.forEach((h, i) => {
+    h.x = Math.round((startX + i * step) * 2) / 2;
+  });
+  autoFitLayout();
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+function applyHoleSizePreset(val) {
+  document.getElementById('default-dia').value = val;
+  if (selectedItem && selectedItem.type === 'hole') {
+    pushHistory();
+    boardState.holes[selectedItem.index].dia = val;
+    document.getElementById('sel-dia').value = val;
+    rebuildBoard();
+  }
+}
+
+function setSelectedHoleThrough() {
+  if (!selectedItem || selectedItem.type !== 'hole') return;
+  pushHistory();
+  const h = boardState.holes[selectedItem.index];
+  h.depth = boardState.thickness;
+  document.getElementById('sel-hdepth').value = h.depth;
+  rebuildBoard();
+}
+
+let propEditStarted = false;
+function updateBoardPropsLive() {
+  if (!propEditStarted) { pushHistory(); propEditStarted = true; }
+  boardState.width = Math.max(40, parseFloat(document.getElementById('board-w').value) || 105);
+  boardState.height = Math.max(40, parseFloat(document.getElementById('board-h').value) || 175);
+  boardState.thickness = Math.max(8, parseFloat(document.getElementById('board-t').value) || 14);
+  boardState.radius = Math.max(0, parseFloat(document.getElementById('board-r').value) || 0);
+  autoFitLayout();
+  updateSelectionUI();
+  rebuildBoard();
+}
+
+function setTool(toolName) {
+  currentTool = toolName;
+  ['select', 'hole', 'row', 'text', 'divider', 'keyicon'].forEach(id => {
+    document.getElementById('tool-' + id).classList.toggle('active', id === toolName);
+  });
+  const hints = {
+    select: t('hintSelect'), hole: t('hintHole'), row: t('hintRow'),
+    text: t('hintText'), divider: t('hintDivider'), keyicon: t('hintKeyicon')
+  };
+  document.getElementById('status-pill').textContent = hints[toolName] || t('hintSelect');
+}
+
+function updateSelectionUI() {
+  const noSel = document.getElementById('no-selection');
+  const ctrl = document.getElementById('item-controls');
+  ['hole-fields', 'text-fields', 'pocket-fields', 'divider-fields', 'keyicon-fields'].forEach(id => {
+    document.getElementById(id).style.display = 'none';
+  });
+  if (!selectedItem) { noSel.style.display = 'block'; ctrl.style.display = 'none'; return; }
+  noSel.style.display = 'none'; ctrl.style.display = 'flex';
+
+  if (selectedItem.type === 'hole') {
+    const h = boardState.holes[selectedItem.index];
+    document.getElementById('sel-x').value = h.x.toFixed(1); document.getElementById('sel-y').value = h.y.toFixed(1);
+    document.getElementById('sel-dia').value = h.dia; document.getElementById('sel-hdepth').value = h.depth;
+    document.getElementById('hole-fields').style.display = 'flex';
+  } else if (selectedItem.type === 'label') {
+    const l = boardState.labels[selectedItem.index];
+    document.getElementById('sel-x').value = l.x.toFixed(1); document.getElementById('sel-y').value = l.y.toFixed(1);
+    document.getElementById('sel-text').value = l.text; document.getElementById('sel-fsize').value = l.size;
+    document.getElementById('text-fields').style.display = 'flex';
+  } else if (selectedItem.type === 'pocket') {
+    const p = boardState.pockets[selectedItem.index];
+    document.getElementById('sel-x').value = p.x.toFixed(1); document.getElementById('sel-y').value = p.y.toFixed(1);
+    document.getElementById('sel-pw').value = p.w; document.getElementById('sel-ph').value = p.h; document.getElementById('sel-pdepth').value = p.depth;
+    document.getElementById('pocket-fields').style.display = 'flex';
+  } else if (selectedItem.type === 'divider') {
+    const d = boardState.dividers[selectedItem.index];
+    document.getElementById('sel-x').value = d.x.toFixed(1); document.getElementById('sel-y').value = d.y.toFixed(1);
+    document.getElementById('sel-dlen').value = d.len; document.getElementById('sel-drot').value = d.rot;
+    document.getElementById('divider-fields').style.display = 'grid';
+  } else if (selectedItem.type === 'keyicon') {
+    const k = boardState.keyIcons[selectedItem.index];
+    document.getElementById('sel-x').value = k.x.toFixed(1); document.getElementById('sel-y').value = k.y.toFixed(1);
+    document.getElementById('sel-ktype').value = k.type; document.getElementById('sel-kscale').value = k.scale || 1.0;
+    document.getElementById('keyicon-fields').style.display = 'grid';
+  }
+}
+
+let itemEditStarted = false;
+function applySelectionEditLive() {
+  if (!selectedItem) return;
+  if (!itemEditStarted) { pushHistory(); itemEditStarted = true; }
+  const x = parseFloat(document.getElementById('sel-x').value) || 0;
+  const y = parseFloat(document.getElementById('sel-y').value) || 0;
+  if (selectedItem.type === 'hole') {
+    const h = boardState.holes[selectedItem.index];
+    h.x = x; h.y = y; h.dia = Math.max(0.6, parseFloat(document.getElementById('sel-dia').value) || 3.0);
+    h.depth = Math.max(1, parseFloat(document.getElementById('sel-hdepth').value) || 10);
+  } else if (selectedItem.type === 'label') {
+    const l = boardState.labels[selectedItem.index];
+    l.x = x; l.y = y;
+    const newTxt = document.getElementById('sel-text').value;
+    if (newTxt !== l.text) {
+      l.text = newTxt;
+      l.customText = true;
+    }
+    l.size = Math.max(2, parseFloat(document.getElementById('sel-fsize').value) || 5);
+  } else if (selectedItem.type === 'pocket') {
+    const p = boardState.pockets[selectedItem.index];
+    p.x = x; p.y = y; p.w = Math.max(10, parseFloat(document.getElementById('sel-pw').value) || 40);
+    p.h = Math.max(10, parseFloat(document.getElementById('sel-ph').value) || 30);
+    p.depth = Math.max(2, parseFloat(document.getElementById('sel-pdepth').value) || 8);
+    autoFitLayout();
+  } else if (selectedItem.type === 'divider') {
+    const d = boardState.dividers[selectedItem.index];
+    d.x = x; d.y = y; d.len = Math.max(10, parseFloat(document.getElementById('sel-dlen').value) || 60);
+    d.rot = document.getElementById('sel-drot').value;
+  } else if (selectedItem.type === 'keyicon') {
+    const k = boardState.keyIcons[selectedItem.index];
+    k.x = x; k.y = y; k.type = document.getElementById('sel-ktype').value;
+    k.scale = Math.max(0.4, parseFloat(document.getElementById('sel-kscale').value) || 1.0);
+  }
+  rebuildBoard();
+}
+
+['board-w', 'board-h', 'board-t', 'board-r'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('focus', () => { propEditStarted = false; });
+  el.addEventListener('input', updateBoardPropsLive);
+  el.addEventListener('change', () => { updateBoardPropsLive(); propEditStarted = false; });
+});
+['sel-x', 'sel-y', 'sel-dia', 'sel-hdepth', 'sel-text', 'sel-fsize', 'sel-pw', 'sel-ph', 'sel-pdepth', 'sel-dlen', 'sel-drot', 'sel-ktype', 'sel-kscale'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('focus', () => { itemEditStarted = false; });
+  el.addEventListener('input', applySelectionEditLive);
+  el.addEventListener('change', () => { applySelectionEditLive(); itemEditStarted = false; });
+});
+
+function duplicateSelected() {
+  if (!selectedItem) return;
+  pushHistory();
+  const map = { hole: 'holes', label: 'labels', pocket: 'pockets', divider: 'dividers', keyicon: 'keyIcons' };
+  const arr = boardState[map[selectedItem.type]];
+  const copy = JSON.parse(JSON.stringify(arr[selectedItem.index]));
+  copy.x += 6; copy.y -= 6;
+  arr.push(copy);
+  selectedItem.index = arr.length - 1;
+  autoFitLayout();
+  updateSelectionUI(); rebuildBoard();
+}
+
+function deleteSelected() {
+  if (!selectedItem) return;
+  pushHistory();
+  const map = { hole: 'holes', label: 'labels', pocket: 'pockets', divider: 'dividers', keyicon: 'keyIcons' };
+  boardState[map[selectedItem.type]].splice(selectedItem.index, 1);
+  selectedItem = null; clearAlignmentGuides();
+  autoFitLayout();
+  updateSelectionUI(); rebuildBoard();
+}
+
+function setupPointerEvents() {
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const boardPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -boardState.thickness);
+
+  function getDimSpriteHit(clientX, clientY) {
+    if (!showDimensions || dimClickables.length === 0) return null;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(dimClickables, false);
+    return hits.length > 0 ? hits[0].object.userData.dimField : null;
+  }
+
+  function getPointerHit(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactables, false);
+    if (hits.length > 0) return { obj: hits[0].object, point: hits[0].point };
+    boardPlane.constant = -boardState.thickness;
+    const pt = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(boardPlane, pt)) {
+      if (Math.abs(pt.x) <= boardState.width / 2 && Math.abs(pt.y) <= boardState.height / 2) {
+        return { obj: null, point: pt };
+      }
+    }
+    return null;
+  }
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+    const hitDim = getDimSpriteHit(e.clientX, e.clientY);
+    if (hitDim) {
+      e.stopPropagation();
+      openDimPopover(hitDim, e.clientX, e.clientY);
+      return;
+    }
+
+    closeDimPopover();
+    const hit = getPointerHit(e.clientX, e.clientY);
+    if (currentTool === 'select') {
+      if (hit && hit.obj) {
+        pushHistory();
+        selectedItem = { ...hit.obj.userData };
+        isDraggingItem = true;
+        if (controls) controls.enabled = false;
+        const map = { hole: 'holes', label: 'labels', pocket: 'pockets', divider: 'dividers', keyicon: 'keyIcons' };
+        const item = boardState[map[selectedItem.type]][selectedItem.index];
+        showAlignmentGuides(item.x, item.y);
+        updateSelectionUI(); rebuildBoard();
+      } else if (hit) {
+        selectedItem = null; clearAlignmentGuides();
+        updateSelectionUI(); rebuildBoard();
+      }
+    } else if (hit) {
+      pushHistory();
+      const snapped = computeSnappedCoords(hit.point.x, hit.point.y, null, -1);
+      const defDia = Math.max(0.6, parseFloat(document.getElementById('default-dia').value) || 3.0);
+      if (currentTool === 'hole') {
+        boardState.holes.push({ x: snapped.x, y: snapped.y, dia: defDia, depth: boardState.thickness - 3 });
+        selectedItem = { type: 'hole', index: boardState.holes.length - 1 };
+      } else if (currentTool === 'row') {
+        for (let i = 0; i < 4; i++) boardState.holes.push({ x: snapped.x + i * 7.5, y: snapped.y, dia: defDia, depth: boardState.thickness - 3 });
+        selectedItem = { type: 'hole', index: boardState.holes.length - 1 };
+      } else if (currentTool === 'text') {
+        boardState.labels.push({ x: snapped.x, y: snapped.y, baseText: 'Key', text: translateBoardText('Key'), size: 5.2, customText: false });
+        selectedItem = { type: 'label', index: boardState.labels.length - 1 };
+      } else if (currentTool === 'divider') {
+        boardState.dividers.push({ x: snapped.x, y: snapped.y, len: 60, rot: 'h' });
+        selectedItem = { type: 'divider', index: boardState.dividers.length - 1 };
+      } else if (currentTool === 'keyicon') {
+        boardState.keyIcons.push({ x: snapped.x, y: snapped.y, type: 'cup', scale: 1.0 });
+        selectedItem = { type: 'keyicon', index: boardState.keyIcons.length - 1 };
+      }
+      clearAlignmentGuides(); setTool('select');
+      updateSelectionUI(); rebuildBoard();
+    }
+  });
+
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!isDraggingItem || !selectedItem) return;
+    const hit = getPointerHit(e.clientX, e.clientY);
+    if (!hit) return;
+    const snapped = computeSnappedCoords(hit.point.x, hit.point.y, selectedItem.type, selectedItem.index);
+    const map = { hole: 'holes', label: 'labels', pocket: 'pockets', divider: 'dividers', keyicon: 'keyIcons' };
+    const item = boardState[map[selectedItem.type]][selectedItem.index];
+    item.x = snapped.x; item.y = snapped.y;
+    showAlignmentGuides(snapped.guideX, snapped.guideY);
+    updateSelectionUI(); rebuildBoard();
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (isDraggingItem) {
+      isDraggingItem = false;
+      if (controls) controls.enabled = true;
+      clearAlignmentGuides();
+      if (useFallback2D) drawFallback2D();
+    }
+  });
+}
+
+function setCameraView(mode) {
+  if (!camera || !controls) return;
+  if (mode === 'top') camera.position.set(0, -0.01, 260);
+  else camera.position.set(0, -145, 220);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+
+let activeExportUrl = null;
+function closeExportModal() {
+  document.getElementById('export-modal').style.display = 'none';
+  if (activeExportUrl) {
+    setTimeout(() => URL.revokeObjectURL(activeExportUrl), 500);
+    activeExportUrl = null;
+  }
+}
+
+async function triggerDownload(blob, filename, mimeType) {
+  const file = new File([blob], filename, { type: mimeType || 'application/octet-stream' });
+
+  if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  activeExportUrl = url;
+  const link = document.getElementById('export-direct-link');
+  link.href = url;
+  link.download = filename;
+  link.textContent = `Save ${filename}`;
+  document.getElementById('export-modal-title').textContent = filename;
+  document.getElementById('export-modal-desc').textContent = 'Tap "Save" below to open or save the file to Files.';
+  document.getElementById('export-modal').style.display = 'flex';
+}
+
+const BASE_GLYPHS = {
+  A: [[0,0,0.5,1],[0.5,1,1,0],[0.2,0.4,0.8,0.4]],
+  B: [[0,0,0,1],[0,1,0.75,1],[0.75,1,0.9,0.85],[0.9,0.85,0.9,0.62],[0.9,0.62,0.7,0.52],[0,0.52,0.75,0.52],[0.75,0.52,0.95,0.38],[0.95,0.38,0.95,0.15],[0.95,0.15,0.75,0],[0.75,0,0,0]],
+  C: [[1,0.85,0.75,1],[0.75,1,0.25,1],[0.25,1,0,0.75],[0,0.75,0,0.25],[0,0.25,0.25,0],[0.25,0,0.75,0],[0.75,0,1,0.15]],
+  D: [[0,0,0,1],[0,1,0.7,1],[0.7,1,1,0.75],[1,0.75,1,0.25],[1,0.25,0.7,0],[0.7,0,0,0]],
+  E: [[1,1,0,1],[0,1,0,0],[0,0,1,0],[0,0.52,0.78,0.52]],
+  F: [[0,0,0,1],[0,1,1,1],[0,0.52,0.78,0.52]],
+  G: [[1,0.82,0.75,1],[0.75,1,0.25,1],[0.25,1,0,0.75],[0,0.75,0,0.25],[0,0.25,0.25,0],[0.25,0,0.8,0],[0.8,0,1,0.22],[1,0.22,1,0.48],[1,0.48,0.55,0.48]],
+  H: [[0,0,0,1],[1,0,1,1],[0,0.5,1,0.5]],
+  I: [[0.2,1,0.8,1],[0.5,1,0.5,0],[0.2,0,0.8,0]],
+  J: [[0.8,1,0.8,0.25],[0.8,0.25,0.55,0],[0.55,0,0.25,0],[0.25,0,0.05,0.22]],
+  K: [[0,0,0,1],[0.95,1,0.1,0.48],[0.28,0.56,1,0]],
+  L: [[0,1,0,0],[0,0,0.95,0]],
+  M: [[0,0,0,1],[0,1,0.5,0.35],[0.5,0.35,1,1],[1,1,1,0]],
+  N: [[0,0,0,1],[0,1,1,0],[1,0,1,1]],
+  O: [[0.25,1,0.75,1],[0.75,1,1,0.75],[1,0.75,1,0.25],[1,0.25,0.75,0],[0.75,0,0.25,0],[0.25,0,0,0.25],[0,0.25,0,0.75],[0,0.75,0.25,1]],
+  P: [[0,0,0,1],[0,1,0.75,1],[0.75,1,1,0.8],[1,0.8,1,0.62],[1,0.62,0.75,0.48],[0.75,0.48,0,0.48]],
+  Q: [[0.25,1,0.75,1],[0.75,1,1,0.75],[1,0.75,1,0.25],[1,0.25,0.75,0],[0.75,0,0.25,0],[0.25,0,0,0.25],[0,0.25,0,0.75],[0,0.75,0.25,1],[0.6,0.32,1.05,-0.08]],
+  R: [[0,0,0,1],[0,1,0.75,1],[0.75,1,1,0.8],[1,0.8,1,0.62],[1,0.62,0.75,0.48],[0.75,0.48,0,0.48],[0.55,0.48,1,0]],
+  S: [[0.95,0.85,0.72,1],[0.72,1,0.25,1],[0.25,1,0.05,0.8],[0.05,0.8,0.05,0.62],[0.05,0.62,0.95,0.38],[0.95,0.38,0.95,0.18],[0.95,0.18,0.72,0],[0.72,0,0.22,0],[0.22,0,0.02,0.18]],
+  T: [[0,1,1,1],[0.5,1,0.5,0]],
+  U: [[0,1,0,0.25],[0,0.25,0.25,0],[0.25,0,0.75,0],[0.75,0,1,0.25],[1,0.25,1,1]],
+  V: [[0,1,0.5,0],[0.5,0,1,1]],
+  W: [[0,1,0.25,0],[0.25,0,0.5,0.6],[0.5,0.6,0.75,0],[0.75,0,1,1]],
+  X: [[0,1,1,0],[0,0,1,1]],
+  Y: [[0,1,0.5,0.48],[1,1,0.5,0.48],[0.5,0.48,0.5,0]],
+  Z: [[0,1,1,1],[1,1,0,0],[0,0,1,0]],
+  a: [[0.85,0.68,0.2,0.68],[0.85,0.68,0.85,0],[0.85,0.42,0.25,0.42],[0.25,0.42,0.08,0.25],[0.08,0.25,0.25,0],[0.25,0,0.85,0]],
+  b: [[0.1,0,0.1,1],[0.1,0.58,0.75,0.58],[0.75,0.58,0.92,0.38],[0.92,0.38,0.92,0.18],[0.92,0.18,0.75,0],[0.75,0,0.1,0]],
+  c: [[0.88,0.55,0.65,0.68],[0.65,0.68,0.25,0.68],[0.25,0.68,0.08,0.48],[0.08,0.48,0.08,0.2],[0.08,0.2,0.25,0],[0.25,0,0.65,0],[0.65,0,0.88,0.14]],
+  d: [[0.9,0,0.9,1],[0.9,0.58,0.25,0.58],[0.25,0.58,0.08,0.38],[0.08,0.38,0.08,0.18],[0.08,0.18,0.25,0],[0.25,0,0.9,0]],
+  e: [[0.1,0.32,0.92,0.32],[0.92,0.32,0.85,0.55],[0.85,0.55,0.62,0.68],[0.62,0.68,0.28,0.68],[0.28,0.68,0.1,0.48],[0.1,0.48,0.1,0.18],[0.1,0.18,0.28,0],[0.28,0,0.82,0]],
+  f: [[0.82,0.95,0.58,1],[0.58,1,0.42,0.82],[0.42,0.82,0.42,0],[0.12,0.62,0.78,0.62]],
+  g: [[0.88,0.66,0.88,-0.25],[0.88,-0.25,0.65,-0.4],[0.65,-0.4,0.2,-0.4],[0.88,0.56,0.25,0.56],[0.25,0.56,0.08,0.38],[0.08,0.38,0.08,0.18],[0.08,0.18,0.25,0],[0.25,0,0.88,0]],
+  h: [[0.12,0,0.12,1],[0.12,0.48,0.65,0.65],[0.65,0.65,0.88,0.48],[0.88,0.48,0.88,0]],
+  i: [[0.5,0.66,0.5,0],[0.5,0.92,0.5,0.98]],
+  j: [[0.58,0.66,0.58,-0.22],[0.58,-0.22,0.35,-0.4],[0.35,-0.4,0.15,-0.32],[0.58,0.92,0.58,0.98]],
+  k: [[0.12,0,0.12,1],[0.85,0.68,0.18,0.3],[0.32,0.38,0.88,0]],
+  l: [[0.48,1,0.48,0.12],[0.48,0.12,0.72,0]],
+  m: [[0.05,0,0.05,0.68],[0.05,0.55,0.32,0.68],[0.32,0.68,0.5,0.5],[0.5,0.5,0.5,0],[0.5,0.55,0.75,0.68],[0.75,0.68,0.95,0.5],[0.95,0.5,0.95,0]],
+  n: [[0.12,0,0.12,0.68],[0.12,0.48,0.65,0.68],[0.65,0.68,0.88,0.48],[0.88,0.48,0.88,0]],
+  o: [[0.25,0.68,0.75,0.68],[0.75,0.68,0.92,0.48],[0.92,0.48,0.92,0.2],[0.92,0.2,0.75,0],[0.75,0,0.25,0],[0.25,0,0.08,0.2],[0.08,0.2,0.08,0.48],[0.08,0.48,0.25,0.68]],
+  p: [[0.12,-0.38,0.12,0.68],[0.12,0.56,0.75,0.56],[0.75,0.56,0.92,0.38],[0.92,0.38,0.92,0.18],[0.92,0.18,0.75,0],[0.75,0,0.12,0]],
+  q: [[0.88,-0.38,0.88,0.68],[0.88,0.56,0.25,0.56],[0.25,0.56,0.08,0.38],[0.08,0.38,0.08,0.18],[0.08,0.18,0.25,0],[0.25,0,0.88,0]],
+  r: [[0.15,0,0.15,0.68],[0.15,0.45,0.45,0.68],[0.45,0.68,0.82,0.62]],
+  s: [[0.85,0.62,0.62,0.68],[0.62,0.68,0.22,0.68],[0.22,0.68,0.1,0.52],[0.1,0.52,0.88,0.22],[0.88,0.22,0.72,0],[0.72,0,0.15,0]],
+  t: [[0.42,0.95,0.42,0.12],[0.42,0.12,0.72,0],[0.12,0.68,0.78,0.68]],
+  u: [[0.1,0.68,0.1,0.15],[0.1,0.15,0.3,0],[0.3,0,0.82,0],[0.82,0.68,0.82,0]],
+  v: [[0.1,0.68,0.5,0],[0.5,0,0.9,0.68]],
+  w: [[0.05,0.68,0.28,0],[0.28,0,0.5,0.45],[0.5,0.45,0.72,0],[0.72,0,0.95,0.68]],
+  x: [[0.12,0.68,0.88,0],[0.12,0,0.88,0.68]],
+  y: [[0.12,0.68,0.5,0],[0.88,0.68,0.25,-0.35]],
+  z: [[0.12,0.68,0.88,0.68],[0.88,0.68,0.12,0],[0.12,0,0.88,0]],
+  '#': [[0.3,0,0.3,1],[0.7,0,0.7,1],[0.1,0.35,0.9,0.35],[0.1,0.65,0.9,0.65]],
+  '/': [[0.15,0,0.85,1]],
+  '-': [[0.15,0.5,0.85,0.5]],
+  '+': [[0.5,0.15,0.5,0.85],[0.15,0.5,0.85,0.5]],
+  ':': [[0.5,0.72,0.5,0.82],[0.5,0.18,0.5,0.28]],
+  '.': [[0.45,0.05,0.55,0.15]],
+  ',': [[0.55,0.12,0.38,-0.12]],
+  "'": [[0.5,0.75,0.55,1]],
+  '=': [[0.15,0.65,0.85,0.65],[0.15,0.35,0.85,0.35]],
+  '&': [[0.85,0.1,0.2,0.82],[0.2,0.82,0.45,1],[0.45,1,0.7,0.82],[0.7,0.82,0.15,0.25],[0.15,0.25,0.45,0],[0.45,0,0.88,0.35]],
+  '?': [[0.2,0.8,0.45,1],[0.45,1,0.78,0.85],[0.78,0.85,0.5,0.55],[0.5,0.55,0.5,0.35],[0.5,0.05,0.5,0.15]],
+  '(': [[0.65,1,0.35,0.65],[0.35,0.65,0.35,0.35],[0.35,0.35,0.65,0]],
+  ')': [[0.35,1,0.65,0.65],[0.65,0.65,0.65,0.35],[0.65,0.35,0.35,0]],
+  '0': [[0.25,1,0.75,1],[0.75,1,1,0.75],[1,0.75,1,0.25],[1,0.25,0.75,0],[0.75,0,0.25,0],[0.25,0,0,0.25],[0,0.25,0,0.75],[0,0.75,0.25,1],[0.15,0.15,0.85,0.85]],
+  '1': [[0.25,0.8,0.55,1],[0.55,1,0.55,0],[0.2,0,0.85,0]],
+  '2': [[0.08,0.78,0.3,1],[0.3,1,0.75,1],[0.75,1,0.95,0.78],[0.95,0.78,0.05,0],[0.05,0,0.95,0]],
+  '3': [[0.1,1,0.85,1],[0.85,1,0.45,0.55],[0.45,0.55,0.85,0.45],[0.85,0.45,0.95,0.22],[0.95,0.22,0.72,0],[0.72,0,0.12,0]],
+  '4': [[0.72,0,0.72,1],[0.72,1,0.05,0.35],[0.05,0.35,0.98,0.35]],
+  '5': [[0.9,1,0.1,1],[0.1,1,0.1,0.55],[0.1,0.55,0.8,0.55],[0.8,0.55,0.95,0.35],[0.95,0.35,0.95,0.15],[0.95,0.15,0.72,0],[0.72,0,0.1,0]],
+  '6': [[0.85,1,0.3,0.7],[0.3,0.7,0.08,0.35],[0.08,0.35,0.08,0.15],[0.08,0.15,0.3,0],[0.3,0,0.75,0],[0.75,0,0.95,0.2],[0.95,0.2,0.95,0.42],[0.95,0.42,0.75,0.55],[0.75,0.55,0.15,0.55]],
+  '7': [[0.05,1,0.95,1],[0.95,1,0.35,0]],
+  '8': [[0.25,1,0.75,1],[0.75,1,0.92,0.78],[0.92,0.78,0.75,0.52],[0.75,0.52,0.25,0.52],[0.25,0.52,0.08,0.78],[0.08,0.78,0.25,1],[0.25,0.52,0.05,0.25],[0.05,0.25,0.25,0],[0.25,0,0.75,0],[0.75,0,0.95,0.25],[0.95,0.25,0.75,0.52]],
+  '9': [[0.85,0.52,0.25,0.52],[0.25,0.52,0.08,0.72],[0.08,0.72,0.08,0.88],[0.08,0.88,0.28,1],[0.28,1,0.75,1],[0.75,1,0.92,0.8],[0.92,0.8,0.92,0.3],[0.92,0.3,0.68,0],[0.68,0,0.2,0]]
+};
+
+function getGlyphSegments(ch) {
+  if (BASE_GLYPHS[ch]) return BASE_GLYPHS[ch];
+  const upper = ch.toUpperCase();
+  return BASE_GLYPHS[upper] || null;
+}
+
+function collectLabelStrokeBoxes(lbl, topZ, textH) {
+  const raw = lbl.text || '';
+  const charH = lbl.size * 0.78;
+  const charW = charH * 0.56;
+  const gap = charH * 0.22;
+  const strokeW = Math.max(0.55, charH * 0.14);
+  let cursorX = lbl.x;
+  const boxes = [];
+
+  for (const ch of raw) {
+    if (ch === ' ') {
+      cursorX += charW * 0.65 + gap;
+      continue;
+    }
+    const segs = getGlyphSegments(ch);
+    if (segs) {
+      for (const [x1, y1, x2, y2] of segs) {
+        const ax = cursorX + x1 * charW;
+        const ay = lbl.y + (y1 - 0.5) * charH;
+        const bx = cursorX + x2 * charW;
+        const by = lbl.y + (y2 - 0.5) * charH;
+        const len = Math.hypot(bx - ax, by - ay);
+        if (len > 0.01) {
+          boxes.push({
+            cx: (ax + bx) / 2,
+            cy: (ay + by) / 2,
+            cz: topZ + textH / 2,
+            sx: len + strokeW * 0.7,
+            sy: strokeW,
+            sz: textH,
+            angle: Math.atan2(by - ay, bx - ax)
+          });
+        }
+      }
+    }
+    cursorX += charW + gap;
+  }
+  return boxes;
+}
+
+function appendExtrudedLabelTriangles(triangles, lbl, topZ, textH) {
+  const boxes = collectLabelStrokeBoxes(lbl, topZ, textH);
+  for (const b of boxes) {
+    const hw = b.sx / 2, hh = b.sy / 2, hz = b.sz / 2;
+    const cos = Math.cos(b.angle), sin = Math.sin(b.angle);
+    const xf = (lx, ly, lz) => [b.cx + lx * cos - ly * sin, b.cy + lx * sin + ly * cos, b.cz + lz];
+    const p = [
+      xf(-hw,-hh,-hz), xf(hw,-hh,-hz), xf(hw,hh,-hz), xf(-hw,hh,-hz),
+      xf(-hw,-hh,hz),  xf(hw,-hh,hz),  xf(hw,hh,hz),  xf(-hw,hh,hz)
+    ];
+    const q = (n, a, bIdx, c, d) => {
+      triangles.push({ n, a: p[a], b: p[bIdx], c: p[c] });
+      triangles.push({ n, a: p[a], b: p[c], c: p[d] });
+    };
+    q([0,0,1], 4,5,6,7); q([0,0,-1], 0,3,2,1);
+    q([-sin,cos,0], 3,7,6,2); q([sin,-cos,0], 0,1,5,4);
+    q([cos,sin,0], 1,2,6,5); q([-cos,-sin,0], 0,4,7,3);
+  }
+}
+
+function buildBoardMeshData() {
+  const { width: W, height: H, thickness: T, textHeight, holes, labels } = boardState;
+  const hw = W / 2, hh = H / 2;
+  const triangles = [];
+
+  if (!useFallback2D && boardGroup && typeof THREE !== 'undefined') {
+    boardGroup.updateMatrixWorld(true);
+    boardGroup.traverse(child => {
+      if (
+        child.isMesh &&
+        child.visible !== false &&
+        child.material &&
+        child.material.visible !== false &&
+        !child.material.wireframe
+      ) {
+        if (child.userData && child.userData.type === 'label') return;
+        const geo = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry;
+        const pos = geo.attributes.position;
+        if (!pos) return;
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+        const cb = new THREE.Vector3(), ab = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i += 3) {
+          vA.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+          vB.fromBufferAttribute(pos, i + 1).applyMatrix4(child.matrixWorld);
+          vC.fromBufferAttribute(pos, i + 2).applyMatrix4(child.matrixWorld);
+          cb.subVectors(vC, vB); ab.subVectors(vA, vB); cb.cross(ab).normalize();
+          triangles.push({ n: [cb.x, cb.y, cb.z], a: [vA.x, vA.y, vA.z], b: [vB.x, vB.y, vB.z], c: [vC.x, vC.y, vC.z] });
+        }
+      }
+    });
+    labels.forEach(lbl => appendExtrudedLabelTriangles(triangles, lbl, T, textHeight));
+  }
+
+  if (triangles.length === 0) {
+    const boxTris = [
+      [[0,0,-1], [-hw,-hh,0], [-hw,hh,0], [hw,hh,0]], [[0,0,-1], [-hw,-hh,0], [hw,hh,0], [hw,-hh,0]],
+      [[0,0,1], [-hw,-hh,T], [hw,hh,T], [-hw,hh,T]], [[0,0,1], [-hw,-hh,T], [hw,-hh,T], [hw,hh,T]]
+    ];
+    boxTris.forEach(([n, a, b, c]) => triangles.push({ n, a, b, c }));
+  }
+  return { triangles, hw, hh, tz: T, holes };
+}
+
+function exportSTL() {
+  const { triangles } = buildBoardMeshData();
+  const buffer = new ArrayBuffer(84 + triangles.length * 50);
+  const view = new DataView(buffer);
+  view.setUint32(80, triangles.length, true);
+  let offset = 84;
+  triangles.forEach(t => {
+    view.setFloat32(offset, t.n[0], true); offset += 4;
+    view.setFloat32(offset, t.n[1], true); offset += 4;
+    view.setFloat32(offset, t.n[2], true); offset += 4;
+    [t.a, t.b, t.c].forEach(v => {
+      view.setFloat32(offset, v[0], true); offset += 4;
+      view.setFloat32(offset, v[1], true); offset += 4;
+      view.setFloat32(offset, v[2], true); offset += 4;
+    });
+    view.setUint16(offset, 0, true); offset += 2;
+  });
+  const tpl = document.getElementById('template-select').value;
+  triggerDownload(new Blob([buffer], { type: 'application/octet-stream' }), `screwboard-${tpl}.stl`, 'application/octet-stream');
+}
+
+function exportSTEP() {
+  const { width: W, height: H, thickness: T, textHeight, holes, pockets, labels, dividers } = boardState;
+  const tz = T.toFixed(4);
+  const tpl = document.getElementById('template-select').value;
+
+  let id = 1;
+  const lines = [];
+  const add = (str) => { const cur = id++; lines.push(`#${cur}=${str};`); return cur; };
+
+  const header = [
+    'ISO-10303-21;', 'HEADER;',
+    `FILE_DESCRIPTION(('Woodwind Screwboard CAD Solid - ${tpl}'),'2;1');`,
+    `FILE_NAME('screwboard-${tpl}.step','${new Date().toISOString().slice(0,19)}',('Screwboard Studio'),(''),'','','');`,
+    "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
+    'ENDSEC;', 'DATA;'
+  ];
+
+  const appCtx = add("APPLICATION_CONTEXT('automotive design')");
+  add(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#${appCtx})`);
+  const prodCtx = add(`PRODUCT_CONTEXT('',#${appCtx},'mechanical')`);
+  const prod = add(`PRODUCT('Screwboard','Woodwind Screwboard','',(#${prodCtx}))`);
+  const pdf = add(`PRODUCT_DEFINITION_FORMATION('','',#${prod})`);
+  const pdCtx = add(`PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtx},'design')`);
+  const pd = add(`PRODUCT_DEFINITION('design','',#${pdf},#${pdCtx})`);
+  const pds = add(`PRODUCT_DEFINITION_SHAPE('','',#${pd})`);
+
+  const uLen = add("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
+  const uAng = add("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
+  const uSol = add("(NAMED_UNIT(*)SOLID_ANGLE_UNIT()SI_UNIT($,.STERADIAN.))");
+  const uUnc = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(0.01),#${uLen},'distance_accuracy_value','confusion accuracy')`);
+  const ctx = add(`(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${uUnc}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#${uLen},#${uAng},#${uSol}))REPRESENTATION_CONTEXT('3D',''))`);
+
+  const zUp = add("DIRECTION('',(0.,0.,1.))");
+  const zDn = add("DIRECTION('',(0.,0.,-1.))");
+  const xPos = add("DIRECTION('',(1.,0.,0.))");
+  const xNeg = add("DIRECTION('',(-1.,0.,0.))");
+  const yPos = add("DIRECTION('',(0.,1.,0.))");
+  const yNeg = add("DIRECTION('',(0.,-1.,0.))");
+
+  const makeLineEdge = (v1, v2, p1, p2) => {
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
+    const len = Math.max(0.0001, Math.hypot(dx, dy, dz));
+    const dir = add(`DIRECTION('',(${(dx/len).toFixed(6)},${(dy/len).toFixed(6)},${(dz/len).toFixed(6)}))`);
+    const vec = add(`VECTOR('',#${dir},${len.toFixed(4)})`);
+    const cp = add(`CARTESIAN_POINT('',(${p1[0].toFixed(4)},${p1[1].toFixed(4)},${p1[2].toFixed(4)}))`);
+    const ln = add(`LINE('',#${cp},#${vec})`);
+    return add(`EDGE_CURVE('',#${v1},#${v2},#${ln},.T.)`);
+  };
+
+  const makePlane = (o, nDir, refDir) => {
+    const po = add(`CARTESIAN_POINT('',(${o[0].toFixed(4)},${o[1].toFixed(4)},${o[2].toFixed(4)}))`);
+    const ax = add(`AXIS2_PLACEMENT_3D('',#${po},#${nDir},#${refDir})`);
+    return add(`PLANE('',#${ax})`);
+  };
+
+  const makeLoop = (edgesWithDirs) => {
+    const oes = edgesWithDirs.map(([e, dir]) => add(`ORIENTED_EDGE('',*,*,#${e},${dir})`));
+    return add(`EDGE_LOOP('',(${oes.join(',')}))`);
+  };
+
+  const makeFace = (bounds, surf, sense = '.T.') => add(`ADVANCED_FACE('',(${bounds.map(b => `#${b}`).join(',')}),#${surf},${sense})`);
+
+  const addOrientedBoxFaces = (cx, cy, cz, sx, sy, sz, angle, targetFaces) => {
+    const hw = sx / 2, hh = sy / 2, hz = sz / 2;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const xf = (lx, ly, lz) => [cx + lx * cos - ly * sin, cy + lx * sin + ly * cos, cz + lz];
+    const bc = [
+      xf(-hw,-hh,-hz), xf(hw,-hh,-hz), xf(hw,hh,-hz), xf(-hw,hh,-hz),
+      xf(-hw,-hh,hz),  xf(hw,-hh,hz),  xf(hw,hh,hz),  xf(-hw,hh,hz)
+    ];
+    const bv = bc.map(pt => add(`VERTEX_POINT('',#${add(`CARTESIAN_POINT('',(${pt[0].toFixed(4)},${pt[1].toFixed(4)},${pt[2].toFixed(4)}))`)})`));
+    const beBot = [0,1,2,3].map(i => makeLineEdge(bv[i], bv[(i+1)%4], bc[i], bc[(i+1)%4]));
+    const beTop = [0,1,2,3].map(i => makeLineEdge(bv[i+4], bv[((i+1)%4)+4], bc[i+4], bc[((i+1)%4)+4]));
+    const beVer = [0,1,2,3].map(i => makeLineEdge(bv[i], bv[i+4], bc[i], bc[i+4]));
+
+    const dBot = add(`DIRECTION('',(${(-sin).toFixed(6)},${cos.toFixed(6)},0.))`);
+    const dTop = add(`DIRECTION('',(${cos.toFixed(6)},${sin.toFixed(6)},0.))`);
+    const dS0 = add(`DIRECTION('',(${sin.toFixed(6)},${(-cos).toFixed(6)},0.))`);
+    const dS1 = add(`DIRECTION('',(${cos.toFixed(6)},${sin.toFixed(6)},0.))`);
+    const dS2 = add(`DIRECTION('',(${(-sin).toFixed(6)},${cos.toFixed(6)},0.))`);
+    const dS3 = add(`DIRECTION('',(${(-cos).toFixed(6)},${(-sin).toFixed(6)},0.))`);
+
+    targetFaces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[beBot[3],'.F.'],[beBot[2],'.F.'],[beBot[1],'.F.'],[beBot[0],'.F.']])},.T.)`)], makePlane(xf(0,0,-hz), zDn, dBot)));
+    targetFaces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[beTop[0],'.T.'],[beTop[1],'.T.'],[beTop[2],'.T.'],[beTop[3],'.T.']])},.T.)`)], makePlane(xf(0,0,hz), zUp, dTop)));
+    targetFaces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[beBot[0],'.T.'],[beVer[1],'.T.'],[beTop[0],'.F.'],[beVer[0],'.F.']])},.T.)`)], makePlane(xf(0,-hh,-hz), dS0, dTop)));
+    targetFaces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[beBot[1],'.T.'],[beVer[2],'.T.'],[beTop[1],'.F.'],[beVer[1],'.F.']])},.T.)`)], makePlane(xf(hw,0,-hz), dS1, dBot)));
+    targetFaces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[beBot[2],'.T.'],[beVer[3],'.T.'],[beTop[2],'.F.'],[beVer[2],'.F.']])},.T.)`)], makePlane(xf(0,hh,-hz), dS2, dS3)));
+    targetFaces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[beBot[3],'.T.'],[beVer[0],'.T.'],[beTop[3],'.F.'],[beVer[3],'.F.']])},.T.)`)], makePlane(xf(-hw,0,-hz), dS3, dS0)));
+  };
+
+  const coords = [
+    [-W/2,-H/2,0],[W/2,-H/2,0],[W/2,H/2,0],[-W/2,H/2,0],
+    [-W/2,-H/2,T],[W/2,-H/2,T],[W/2,H/2,T],[-W/2,H/2,T]
+  ];
+  const verts = coords.map(p => add(`VERTEX_POINT('',#${add(`CARTESIAN_POINT('',(${p[0].toFixed(4)},${p[1].toFixed(4)},${p[2].toFixed(4)}))`)})`));
+  const eBot = [0,1,2,3].map(i => makeLineEdge(verts[i], verts[(i+1)%4], coords[i], coords[(i+1)%4]));
+  const eTop = [0,1,2,3].map(i => makeLineEdge(verts[i+4], verts[((i+1)%4)+4], coords[i+4], coords[((i+1)%4)+4]));
+  const eVer = [0,1,2,3].map(i => makeLineEdge(verts[i], verts[i+4], coords[i], coords[i+4]));
+
+  const faces = [];
+  faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[eBot[3],'.F.'],[eBot[2],'.F.'],[eBot[1],'.F.'],[eBot[0],'.F.']])},.T.)`)], makePlane([0,0,0], zDn, xPos)));
+  faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[eBot[0],'.T.'],[eVer[1],'.T.'],[eTop[0],'.F.'],[eVer[0],'.F.']])},.T.)`)], makePlane([0,-H/2,0], yNeg, xPos)));
+  faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[eBot[1],'.T.'],[eVer[2],'.T.'],[eTop[1],'.F.'],[eVer[1],'.F.']])},.T.)`)], makePlane([W/2,0,0], xPos, yPos)));
+  faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[eBot[2],'.T.'],[eVer[3],'.T.'],[eTop[2],'.F.'],[eVer[2],'.F.']])},.T.)`)], makePlane([0,H/2,0], yPos, xNeg)));
+  faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[eBot[3],'.T.'],[eVer[0],'.T.'],[eTop[3],'.F.'],[eVer[3],'.F.']])},.T.)`)], makePlane([-W/2,0,0], xNeg, yNeg)));
+
+  const topBounds = [add(`FACE_OUTER_BOUND('',#${makeLoop([[eTop[0],'.T.'],[eTop[1],'.T.'],[eTop[2],'.T.'],[eTop[3],'.T.']])},.T.)`)];
+
+  pockets.forEach(p => {
+    const x1 = Math.max(-W/2 + 1.5, p.x - p.w/2), x2 = Math.min(W/2 - 1.5, p.x + p.w/2);
+    const y1 = Math.max(-H/2 + 1.5, p.y - p.h/2), y2 = Math.min(H/2 - 1.5, p.y + p.h/2);
+    if (x2 - x1 <= 4 || y2 - y1 <= 4) return;
+    const zFlr = Math.max(1.5, T - Math.min(p.depth || 9, T - 1.5));
+    const tc = [
+      [x1,y1,zFlr],[x2,y1,zFlr],[x2,y2,zFlr],[x1,y2,zFlr],
+      [x1,y1,T],[x2,y1,T],[x2,y2,T],[x1,y2,T]
+    ];
+    const tv = tc.map(pt => add(`VERTEX_POINT('',#${add(`CARTESIAN_POINT('',(${pt[0].toFixed(4)},${pt[1].toFixed(4)},${pt[2].toFixed(4)}))`)})`));
+    const teBot = [0,1,2,3].map(i => makeLineEdge(tv[i], tv[(i+1)%4], tc[i], tc[(i+1)%4]));
+    const teTop = [0,1,2,3].map(i => makeLineEdge(tv[i+4], tv[((i+1)%4)+4], tc[i+4], tc[((i+1)%4)+4]));
+    const teVer = [0,1,2,3].map(i => makeLineEdge(tv[i], tv[i+4], tc[i], tc[i+4]));
+
+    topBounds.push(add(`FACE_BOUND('',#${makeLoop([[teTop[3],'.F.'],[teTop[2],'.F.'],[teTop[1],'.F.'],[teTop[0],'.F.']])},.T.)`));
+    faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[teBot[0],'.T.'],[teBot[1],'.T.'],[teBot[2],'.T.'],[teBot[3],'.T.']])},.T.)`)], makePlane([p.x,p.y,zFlr], zUp, xPos)));
+    faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[teBot[0],'.F.'],[teVer[0],'.T.'],[teTop[0],'.T.'],[teVer[1],'.F.']])},.T.)`)], makePlane([p.x,y1,zFlr], yPos, xNeg)));
+    faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[teBot[1],'.F.'],[teVer[1],'.T.'],[teTop[1],'.T.'],[teVer[2],'.F.']])},.T.)`)], makePlane([x2,p.y,zFlr], xNeg, yNeg)));
+    faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[teBot[2],'.F.'],[teVer[2],'.T.'],[teTop[2],'.T.'],[teVer[3],'.F.']])},.T.)`)], makePlane([p.x,y2,zFlr], yNeg, xPos)));
+    faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[teBot[3],'.F.'],[teVer[3],'.T.'],[teTop[3],'.T.'],[teVer[0],'.F.']])},.T.)`)], makePlane([x1,p.y,zFlr], xPos, yPos)));
+  });
+
+  holes.forEach(h => {
+    const r = Math.max(0.4, h.dia / 2);
+    if (Math.abs(h.x) + r >= W/2 - 0.5 || Math.abs(h.y) + r >= H/2 - 0.5) return;
+    const zFlr = Math.max(1.5, T - Math.min(h.depth || 11, T - 1.5));
+    const cx = h.x.toFixed(4), cy = h.y.toFixed(4), vx = (h.x + r).toFixed(4);
+    const vTop = add(`VERTEX_POINT('',#${add(`CARTESIAN_POINT('',(${vx},${cy},${tz}))`)})`);
+    const vBot = add(`VERTEX_POINT('',#${add(`CARTESIAN_POINT('',(${vx},${cy},${zFlr.toFixed(4)}))`)})`);
+    const axTop = add(`AXIS2_PLACEMENT_3D('',#${add(`CARTESIAN_POINT('',(${cx},${cy},${tz}))`)},#${zUp},#${xPos})`);
+    const axBot = add(`AXIS2_PLACEMENT_3D('',#${add(`CARTESIAN_POINT('',(${cx},${cy},${zFlr.toFixed(4)}))`)},#${zUp},#${xPos})`);
+    const cTop = add(`CIRCLE('',#${axTop},${r.toFixed(4)})`);
+    const cBot = add(`CIRCLE('',#${axBot},${r.toFixed(4)})`);
+    const eCTop = add(`EDGE_CURVE('',#${vTop},#${vTop},#${cTop},.T.)`);
+    const eCBot = add(`EDGE_CURVE('',#${vBot},#${vBot},#${cBot},.T.)`);
+    const eSeam = makeLineEdge(vBot, vTop, [h.x + r, h.y, zFlr], [h.x + r, h.y, T]);
+
+    topBounds.push(add(`FACE_BOUND('',#${makeLoop([[eCTop, '.F.']])},.T.)`));
+    const cylSurf = add(`CYLINDRICAL_SURFACE('',#${axBot},${r.toFixed(4)})`);
+    faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[eCBot,'.T.'],[eSeam,'.T.'],[eCTop,'.F.'],[eSeam,'.F.']])},.T.)`)], cylSurf, '.F.'));
+    faces.push(makeFace([add(`FACE_OUTER_BOUND('',#${makeLoop([[eCBot,'.T.']])},.T.)`)], add(`PLANE('',#${axBot})`), '.T.'));
+  });
+
+  faces.push(makeFace(topBounds, makePlane([0,0,T], zUp, xPos)));
+
+  const zBaseTop = T;
+  const zLabelTop = T + Math.max(0.2, textHeight);
+  labels.forEach(lbl => {
+    const boxes = collectLabelStrokeBoxes(lbl, zBaseTop, Math.max(0.2, textHeight));
+    boxes.forEach(b => addOrientedBoxFaces(b.cx, b.cy, b.cz, b.sx, b.sy, b.sz, b.angle, faces));
+  });
+
+  dividers.forEach(d => {
+    const thick = 1.4;
+    if (d.rot === 'v') {
+      addOrientedBoxFaces(d.x, d.y, (zBaseTop + zLabelTop) / 2, thick, d.len, Math.max(0.2, textHeight), 0, faces);
+    } else {
+      addOrientedBoxFaces(d.x, d.y, (zBaseTop + zLabelTop) / 2, d.len, thick, Math.max(0.2, textHeight), 0, faces);
+    }
+  });
+
+  const shell = add(`CLOSED_SHELL('',(${faces.map(f => `#${f}`).join(',')}))`);
+  const solid = add(`MANIFOLD_SOLID_BREP('Screwboard_Solid',#${shell})`);
+  const ori = add(`AXIS2_PLACEMENT_3D('',#${add("CARTESIAN_POINT('',(0.,0.,0.))")},#${zUp},#${xPos})`);
+  const brep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION('',(#${solid},#${ori}),#${ctx})`);
+  add(`SHAPE_DEFINITION_REPRESENTATION(#${pds},#${brep})`);
+
+  const stepText = [...header, ...lines, 'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+  triggerDownload(new Blob([stepText], { type: 'application/step' }), `screwboard-${tpl}.step`, 'application/step');
+}
+
+document.getElementById('template-select').addEventListener('change', (e) => loadTemplate(e.target.value, true));
+document.getElementById('lang-select').addEventListener('change', (e) => { currentLang = e.target.value; applyLanguage(); });
+window.addEventListener('resize', () => {
+  if (camera && renderer) {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  if (useFallback2D) drawFallback2D();
+});
+
+try {
+  initThreeIfAvailable();
+  loadTemplate('flute', false);
+  applyLanguage();
+  updateUndoRedoUI();
+} catch (err) {
+  useFallback2D = true;
+  drawFallback2D();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (useFallback2D) return;
+  if (controls) controls.update();
+  if (renderer && scene && camera) renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
